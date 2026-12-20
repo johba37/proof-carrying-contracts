@@ -14,19 +14,19 @@ elab "runtime% " path:str : term => do
   return mkApp2 (mkConst ``Code.mk) (mkNatLit c.size) (mkNatLit c.bytes)
 
 def simple := runtime% "runtime/Simple.hex"
-def hybrid := runtime% "runtime/Hybrid.hex"
+def phoneFirst := runtime% "runtime/PhoneFirst.hex"
 def backdoor := runtime% "runtime/Backdoor.hex"
 
-def twin := runtime% "runtime/Twin.hex"
+def laptopFirst := runtime% "runtime/LaptopFirst.hex"
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 4000000
 
-theorem simpleMatches : Matches .primary simple := by
+theorem simpleMatches : Matches .requirePhone simple := by
   intro p s a
   cases p <;> cases s <;> cases a <;> decide +kernel
 
-theorem hybridMatches : Matches .both hybrid := by
+theorem phoneFirstMatches : Matches .requireBothKeys phoneFirst := by
   intro p s a
   cases p <;> cases s <;> cases a <;> decide +kernel
 
@@ -39,33 +39,33 @@ theorem backdoorBehavior : Implements backdoor withOverride := by
 theorem adminAlone : run backdoor false false true = some true :=
   backdoorBehavior false false true
 
-theorem backdoorFails : ¬ Matches .both backdoor := by
+theorem backdoorFails : ¬ Matches .requireBothKeys backdoor := by
   intro h
   have wrong := h false false true
   rw [adminAlone] at wrong
   contradiction
 
-theorem twinMatches : Matches .both twin := by
+theorem laptopFirstMatches : Matches .requireBothKeys laptopFirst := by
   intro p s a
   cases p <;> cases s <;> cases a <;> decide +kernel
 
-example : twin ≠ hybrid := by decide +kernel
+example : laptopFirst ≠ phoneFirst := by decide +kernel
 
 -- Exercise the external path, including a forged table and a valid proof
 -- for a different implementation of the very same rule.
-def twinHex := include_str "runtime/Twin.hex"
-def twinEvidence := (encode twinHex twin).getD ""
-#guard (lookup twin).isNone
+def laptopFirstHex := include_str "runtime/LaptopFirst.hex"
+def laptopFirstEvidence := (encode laptopFirstHex laptopFirst).getD ""
+#guard (lookup laptopFirst).isNone
 #guard (lookup simple).isSome
-#guard (replay twin twinEvidence).isSome
-#guard (replay hybrid twinEvidence).isNone
-#guard (replay twin (twinEvidence.replace "00000011" "01000011")).isNone
-#guard (replay twin (twinEvidence.replace formatId "other")).isNone
-#guard (replay twin (twinEvidence ++ "extra")).isNone
-#guard ((replay twin twinEvidence).map fun cert => mismatch cert .both) == some none
-#guard ((replay twin twinEvidence).map fun cert => mismatch cert .primary) ==
+#guard (replay laptopFirst laptopFirstEvidence).isSome
+#guard (replay phoneFirst laptopFirstEvidence).isNone
+#guard (replay laptopFirst (laptopFirstEvidence.replace "00000011" "01000011")).isNone
+#guard (replay laptopFirst (laptopFirstEvidence.replace formatId "other")).isNone
+#guard (replay laptopFirst (laptopFirstEvidence ++ "extra")).isNone
+#guard ((replay laptopFirst laptopFirstEvidence).map fun cert => mismatch cert .requireBothKeys) == some none
+#guard ((replay laptopFirst laptopFirstEvidence).map fun cert => mismatch cert .requirePhone) ==
   some (some (true, false, false))
-#guard ((lookup backdoor).map fun cert => mismatch cert .both) ==
+#guard ((lookup backdoor).map fun cert => mismatch cert .requireBothKeys) ==
   some (some (false, false, true))
 
 -- Jump into a PUSH operand, truncated PUSH, unsupported opcode, infinite loop.

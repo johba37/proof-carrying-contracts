@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: CC0-1.0
 pragma solidity 0.8.33;
 
-import {Simple, Hybrid, Backdoor} from "../src/Policies.sol";
-import {Twin} from "../src/Twin.sol";
+import {Simple, PhoneFirst, Backdoor} from "../src/Policies.sol";
+import {LaptopFirst} from "../src/LaptopFirst.sol";
 
 interface Vm {
     function readFile(string calldata path) external view returns (string memory);
@@ -20,29 +20,29 @@ contract PoliciesTest {
 
     function testExactRuntimeBytes() public {
         checkRuntime(address(new Simple()), "Simple");
-        checkRuntime(address(new Hybrid()), "Hybrid");
-        checkRuntime(address(new Twin()), "Twin");
-        require(keccak256(type(Twin).runtimeCode) != keccak256(type(Hybrid).runtimeCode));
+        checkRuntime(address(new PhoneFirst()), "PhoneFirst");
+        checkRuntime(address(new LaptopFirst()), "LaptopFirst");
+        require(keccak256(type(LaptopFirst).runtimeCode) != keccak256(type(PhoneFirst).runtimeCode));
         checkRuntime(address(new Backdoor()), "Backdoor");
     }
 
     function testAdminAlone() public {
-        require(!new Hybrid().canWithdraw(false, false, true));
+        require(!new PhoneFirst().canWithdraw(false, false, true));
         require(new Backdoor().canWithdraw(false, false, true));
     }
 
     function testAll32Decisions() public {
         Simple simple = new Simple();
-        Hybrid hybrid = new Hybrid();
-        Twin twin = new Twin();
+        PhoneFirst phoneFirst = new PhoneFirst();
+        LaptopFirst laptopFirst = new LaptopFirst();
         Backdoor backdoor = new Backdoor();
         for (uint256 i = 0; i < 8; ++i) {
             bool p = i & 1 != 0;
             bool s = i & 2 != 0;
             bool a = i & 4 != 0;
             require(simple.canWithdraw(p, s, a) == p);
-            require(hybrid.canWithdraw(p, s, a) == (p && s));
-            require(twin.canWithdraw(p, s, a) == (p && s));
+            require(phoneFirst.canWithdraw(p, s, a) == (p && s));
+            require(laptopFirst.canWithdraw(p, s, a) == (p && s));
             require(backdoor.canWithdraw(p, s, a) == ((p && s) || a));
         }
     }

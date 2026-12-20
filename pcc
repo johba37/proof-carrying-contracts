@@ -25,7 +25,10 @@ case "${1:-}" in
 ./pcc verify RULE runtime.hex [proof.pcc]
 ./pcc test
 
-RULE is primary or both. Build and test use Foundry in demo/.
+require-both-keys   The phone and laptop must approve the same payment.
+require-phone       The phone approval alone decides.
+
+Build and test use Foundry in demo/.
 HELP
         exit 0 ;;
 esac

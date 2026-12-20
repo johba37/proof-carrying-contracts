@@ -1,71 +1,66 @@
 # Proof-carrying contracts
 
-**Can my wallet recognize an account implementation that shipped after the wallet did?**
+**Can a wallet accept a new account implementation without a software update?**
 
-Imagine you restore two keys. Your wallet discovers an account built by a developer it has never heard of. Before showing it as yours, the wallet needs to decide whether **this implementation, with this configuration, meets the wallet's rules for recovery**.
+Imagine your account uses two keys, one on your phone and one on your laptop. When you restore it, your wallet finds unfamiliar code. How can it tell whether that code requires both keys to approve every payment?
 
-One way to decide is to keep an allowlist of reviewed implementations. Here the wallet defines its allowlist **by behavior**. A developer can show that new code qualifies without asking the wallet vendor to add its address or code hash.
+The wallet defines its **allowlist by behavior**. It publishes a security property. Any account developer can supply a certificate showing how their code behaves. The wallet checks the certificate against the deployed code. If permissions can change, the wallet also needs the current configuration.
 
-## See the wallet decide
+```mermaid
+sequenceDiagram
+    participant D as Account developer
+    participant W as Wallet
+    participant E as Ethereum
+    W->>D: Publish the two-key rule
+    Note over D: Build code and certificate
+    D->>W: Supply the certificate
+    W->>E: Request code at the account address
+    E-->>W: Deployed bytecode
+    Note over W: Match the bytecode and check the rule
+```
 
-This demo checks one condition for a two-key account. Both keys must approve the same payment. An administrator must have no way to substitute for either key.
+## Try the demo
 
-Run from the repository root with [Elan](https://lean-lang.org/install/) or Lean 4.36.0 installed. Elan downloads the pinned version on first use.
+Run `./pcc demo` with [Elan](https://lean-lang.org/install/) or Lean 4.36.0. The demo uses local bytecode to check one function, `canWithdraw`. Its three inputs say whether the phone, laptop and admin each approved the same payment.
+
+| Solidity implementation | Wallet decision |
+| --- | --- |
+| [PhoneFirst](demo/src/Policies.sol) checks `phone && laptop` | **PASS** with its bundled certificate |
+| [LaptopFirst](demo/src/LaptopFirst.sol) checks `laptop && phone` | **UNKNOWN** until the developer supplies a certificate |
+| The same LaptopFirst code with its certificate | **PASS** under the same wallet rule |
+| [Backdoor](demo/src/Policies.sol) checks `(phone && laptop) \|\| admin` | **FAIL** because an admin can act alone |
+
+The first two implementations check the approvals in a different order. They compile to different bytecode and give the same answers. You can sign in either order.
+
+## The wallet defines the security property
+
+`require-both-keys` means **allow a payment exactly when the phone and laptop keys both approve it**. An admin can neither substitute for a missing approval nor veto a valid payment.
 
 ```sh
-./pcc demo
+./pcc property require-both-keys
 ```
 
-| What the wallet sees | Decision | Why |
-| --- | --- | --- |
-| [Hybrid](demo/src/Policies.sol) | **PASS** | Its bundled certificate checks out. |
-| [Twin](demo/src/Twin.sol), a new implementation | **UNKNOWN** | The wallet has no evidence for these bytes yet. |
-| The same Twin, now with the developer's certificate | **PASS** | Different bytecode, same two-key behavior. |
-| [Backdoor](demo/src/Policies.sol) | **FAIL** | The admin can approve a payment without either key. |
+This prints the expected answer for all eight combinations of phone, laptop and admin approval. The [wallet theorem](demo/Demo.lean#L132) shows why the same check works for any certified implementation.
 
-**Only the evidence changed between the two Twin rows.** The wallet kept its rule and the account kept its code.
+## The account developer supplies a certificate
 
-A real recovery wallet would also need authenticated chain data to establish which code is active, who holds the keys and who can upgrade the account. These examples have no mutable configuration. A pass establishes one condition for recovery. It cannot establish account ownership by itself.
-
-## What security property does the wallet choose?
-
-The wallet publishes [a rule named `both`](demo/Demo.lean#L12). The developer can inspect all eight cases with `./pcc property both`. For every combination of three approval results for one payment, the contract must give exactly this answer.
-
-```solidity
-canWithdraw(primary, second, admin) == (primary && second)
-```
-
-This checks both directions. An admin override fails because it lets someone else act. A frozen account fails because it refuses the user's valid approvals. The [wallet theorem](demo/Demo.lean#L132) proves that the same comparison works for any implementation whose certificate checks out.
-
-## What does the account developer do?
-
-Suppose you wrote [Twin](demo/src/Twin.sol). You check the second approval first, so your compiled code differs from Hybrid's. To qualify, build the runtime and produce evidence for the wallet's published rule. The build command uses [Foundry](https://getfoundry.sh/) and the [pinned Solidity settings](demo/foundry.toml). Without Foundry, skip the build and use `demo/runtime/Twin.hex` in place of `Twin.hex`.
+Suppose you wrote `LaptopFirst`. Build it with [Foundry](https://getfoundry.sh/) and generate the certificate with the same CLI.
 
 ```sh
-./pcc build Twin > Twin.hex
-./pcc prove both Twin.hex Twin.pcc
+./pcc build LaptopFirst > LaptopFirst.hex
+./pcc prove require-both-keys LaptopFirst.hex LaptopFirst.pcc
 ```
 
-Give the wallet `Twin.pcc`. It contains a format identifier, the exact runtime bytes and eight answers. For a new policy, put its Solidity file in `demo/src/` and substitute its contract name for `Twin`. The CLI generates the evidence automatically for policies the small interpreter supports. If you try `./pcc prove both demo/runtime/Backdoor.hex Backdoor.pcc`, it prints the admin-only counterexample and writes no certificate.
+Share `LaptopFirst.pcc`. It contains the format identifier, runtime bytecode and eight answers. To try your own implementation, put the Solidity file in `demo/src/` and use its contract name in the build command.
 
-## How does the wallet check the developer's work?
+## The wallet checks the certificate
 
-The wallet supplies its own rule and its own copy of the runtime. Here the checked-in fixture stands in for bytes obtained independently from the chain.
+The wallet brings its own copy of the deployed code. The [Lean checker](demo/Demo.lean#L159) matches the bytes, replays all eight calls and compares the results with the wallet's rule.
 
 ```sh
-./pcc verify both demo/runtime/Twin.hex Twin.pcc
+./pcc verify require-both-keys demo/runtime/LaptopFirst.hex LaptopFirst.pcc
 ```
 
-Try changing `both` to `primary`. The same evidence now produces a counterexample. A primary-only wallet expects the primary approval to suffice, and Twin refuses it.
+Try the same command with `require-phone`. The wallet now expects the phone alone to suffice. LaptopFirst refuses that payment, so the checker shows the exact input where they disagree.
 
-## How far does this go?
-
-The [Lean checker](demo/Demo.lean#L159) compares the bytes and replays all eight calls before using the answers. The `.pcc` file carries the table needed to reconstruct the proof. The wallet never executes developer-supplied Lean code. In this small example, replay costs about as much as generating the evidence.
-
-`verify` returns **0** for agreement, **1** for a proven mismatch and **2** for missing, invalid or unsupported evidence. Run `./pcc test` to check the [Lean proofs](demo/Examples.lean) and independently [test the deployed bytes and all 32 calls](demo/test/Policies.t.sol) in Foundry.
-
-The model covers canonical, zero-value calls to one pure function, up to 512 bytes of code and 128 steps. It assumes the approval results. It does not check signatures, follow every possible withdrawal path or prove that the interpreter matches the full EVM.
-
-For a full account, the developer would also have to prove that every way to move funds or change authority obeys the policy. For a proxy, that includes the upgrade path. The proof would have to say which live values the wallet must check before it applies.
-
-For a separate proof about actual balance changes, see the [30-byte vault](VAULT.md). Never fund these examples.
+[Lean proofs](demo/Examples.lean) · [Foundry tests](demo/test/Policies.t.sol) · [Separate proof about balance changes](VAULT.md)

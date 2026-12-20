@@ -5,14 +5,14 @@ import Std
 namespace Demo
 
 inductive Requirement where
-  | primary
-  | both
+  | requirePhone
+  | requireBothKeys
 
 /-- The wallet fixes this rule before looking at a contract. -/
-def expected (rule : Requirement) (primary second _admin : Bool) : Bool :=
+def expected (rule : Requirement) (phone laptop _admin : Bool) : Bool :=
   match rule with
-  | .primary => primary
-  | .both => primary && second
+  | .requirePhone => phone
+  | .requireBothKeys => phone && laptop
 
 /- A small interpreter for the paths exercised by these fixtures.
    Zero call value, canonical ABI inputs, no gas accounting. Unknown instructions,
@@ -151,8 +151,8 @@ theorem counterexample {code : Code} (cert : Certificate code) (rule : Requireme
     (fun (x, y, z) => cert.answer x y z != expected rule x y z) = some (p, s, a) from h)
 
 def Requirement.label : Requirement → String
-  | .primary => "primary"
-  | .both => "primary + second"
+  | .requirePhone => "phone"
+  | .requireBothKeys => "phone and laptop"
 
 /-- Construct the proof by checking every case. The table comes from the
     developer. The wallet supplies the code and independently selects its rule. -/
@@ -173,7 +173,7 @@ def replay (code : Code) (text : String) : Option (Certificate code) := do
 
 -- Example evidence. A supplied certificate takes precedence over this cache.
 def lookup (code : Code) : Option (Certificate code) :=
-  [include_str "runtime/Simple.pcc", include_str "runtime/Hybrid.pcc",
+  [include_str "runtime/Simple.pcc", include_str "runtime/PhoneFirst.pcc",
     include_str "runtime/Backdoor.pcc"].findSome? (replay code)
 
 def encode (hex : String) (code : Code) : Option String := do
@@ -189,7 +189,7 @@ def report (name : String) (rule : Requirement) {code : Code}
     let actual := cert.answer p s a
     let wanted := expected rule p s a
     IO.println s!"FAIL     {label}"
-    IO.println s!"         canWithdraw({p}, {s}, {a}) returned {actual}, expected {wanted}"
+    IO.println s!"         phone={p}, laptop={s}, admin={a} → returned {actual}, expected {wanted}"
     return 1
   IO.println s!"PASS     {label}  All 8 decisions match."
   return 0
@@ -232,26 +232,26 @@ def prove (rule : Requirement) (path output : String) : IO UInt32 := do
 
 def property (rule : Requirement) : IO UInt32 := do
   IO.println s!"{formatId}  [required: {rule.label}]"
-  IO.println "primary  second  admin  canWithdraw"
+  IO.println " phone   laptop  admin  canWithdraw"
   for (p, s, a) in inputs do
     IO.println s!"   {bit p}        {bit s}       {bit a}        {bit (expected rule p s a)}"
   return 0
 
 def demo : IO UInt32 := do
-  IO.println "Wallet rule: require both keys for the same payment."
-  let twinHex := (include_str "runtime/Twin.hex").trimAscii.toString
-  let twin := parse twinHex
-  let some hybrid := lookup (parse (include_str "runtime/Hybrid.hex"))
-    | return ← unknown "Missing Hybrid certificate."
+  IO.println "Wallet rule: phone and laptop must approve the same payment."
+  let laptopFirstHex := (include_str "runtime/LaptopFirst.hex").trimAscii.toString
+  let laptopFirst := parse laptopFirstHex
+  let some phoneFirst := lookup (parse (include_str "runtime/PhoneFirst.hex"))
+    | return ← unknown "Missing PhoneFirst certificate."
   let some backdoor := lookup (parse (include_str "runtime/Backdoor.hex"))
     | return ← unknown "Missing Backdoor certificate."
-  let x ← report "Hybrid" .both hybrid
-  if (lookup twin).isSome then return ← unknown "Expected a new implementation."
-  IO.println "UNKNOWN  Twin    No bundled certificate."
-  let some proof := encode twinHex twin | return ← unknown "Could not evaluate Twin."
-  let some cert := replay twin proof | return ← unknown "Could not check Twin."
-  let y ← report "Twin (developer certificate)" .both cert
-  let z ← report "Backdoor" .both backdoor
+  let x ← report "PhoneFirst" .requireBothKeys phoneFirst
+  if (lookup laptopFirst).isSome then return ← unknown "Expected a new implementation."
+  IO.println "UNKNOWN  LaptopFirst  Waiting for a certificate."
+  let some proof := encode laptopFirstHex laptopFirst | return ← unknown "Could not evaluate LaptopFirst."
+  let some cert := replay laptopFirst proof | return ← unknown "Could not check LaptopFirst."
+  let y ← report "LaptopFirst (developer certificate)" .requireBothKeys cert
+  let z ← report "Backdoor" .requireBothKeys backdoor
   return if (x, y, z) == (0, 0, 1) then 0 else 1
 
 end Demo
@@ -261,9 +261,9 @@ def main (args : List String) : IO UInt32 := do
   if args == ["demo"] then return ← demo
   let cmd :: name :: rest := args | return ← unknown "Run ./pcc --help"
   let some rule := (match name with
-    | "both" => some Requirement.both
-    | "primary" => some Requirement.primary
-    | _ => none) | return ← unknown "Choose primary or both."
+    | "require-both-keys" | "both" => some Requirement.requireBothKeys
+    | "require-phone" | "primary" => some Requirement.requirePhone
+    | _ => none) | return ← unknown "Choose require-phone or require-both-keys."
   try
     match cmd, rest with
     | "property", [] => property rule
