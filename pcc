@@ -1,11 +1,32 @@
 #!/bin/sh
 set -eu
-if [ "$#" -eq 3 ] && [ "$1" = verify ]; then
-    case "$3" in
-        /*) ;;
-        *) set -- "$1" "$2" "$PWD/$3" ;;
-    esac
-fi
-cd "$(dirname "$0")"
-PATH="$PATH:$HOME/.elan/bin"
-exec lean -s 65536 --run demo/Demo.lean "$@"
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+PATH="$PATH:$HOME/.elan/bin:$HOME/.foundry/bin"
+export ELAN_TOOLCHAIN="$(cat "$root/lean-toolchain")"
+case "${1:-}" in
+    build)
+        if [ "$#" -ne 2 ]; then echo "Usage: ./pcc build CONTRACT" >&2; exit 2; fi
+        cd "$root/demo"
+        exec forge inspect "$2" deployedBytecode ;;
+    test)
+        cd "$root/demo"
+        scratch=$(mktemp -d)
+        trap 'rm -f "$scratch/Demo.olean" "$scratch/Demo.olean.private" "$scratch/Demo.olean.server" "$scratch/Demo.ir"; rmdir "$scratch"' EXIT
+        lean -s 65536 -o "$scratch/Demo.olean" "$PWD/Demo.lean"
+        LEAN_PATH="$scratch" lean -s 65536 "$PWD/Examples.lean"
+        forge test
+        exit 0 ;;
+    ''|-h|--help)
+        cat <<'HELP'
+./pcc demo
+./pcc property RULE
+./pcc build CONTRACT > runtime.hex
+./pcc prove RULE runtime.hex proof.pcc
+./pcc verify RULE runtime.hex [proof.pcc]
+./pcc test
+
+RULE is primary or both. Build and test use Foundry in demo/.
+HELP
+        exit 0 ;;
+esac
+exec lean -s 65536 --run "$root/demo/Demo.lean" "$@"

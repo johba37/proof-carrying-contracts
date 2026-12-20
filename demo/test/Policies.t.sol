@@ -2,6 +2,7 @@
 pragma solidity 0.8.33;
 
 import {Simple, Hybrid, Backdoor} from "../src/Policies.sol";
+import {Twin} from "../src/Twin.sol";
 
 interface Vm {
     function readFile(string calldata path) external view returns (string memory);
@@ -20,6 +21,8 @@ contract PoliciesTest {
     function testExactRuntimeBytes() public {
         checkRuntime(address(new Simple()), "Simple");
         checkRuntime(address(new Hybrid()), "Hybrid");
+        checkRuntime(address(new Twin()), "Twin");
+        require(keccak256(type(Twin).runtimeCode) != keccak256(type(Hybrid).runtimeCode));
         checkRuntime(address(new Backdoor()), "Backdoor");
     }
 
@@ -28,9 +31,10 @@ contract PoliciesTest {
         require(new Backdoor().canWithdraw(false, false, true));
     }
 
-    function testAll24Decisions() public {
+    function testAll32Decisions() public {
         Simple simple = new Simple();
         Hybrid hybrid = new Hybrid();
+        Twin twin = new Twin();
         Backdoor backdoor = new Backdoor();
         for (uint256 i = 0; i < 8; ++i) {
             bool p = i & 1 != 0;
@@ -38,6 +42,7 @@ contract PoliciesTest {
             bool a = i & 4 != 0;
             require(simple.canWithdraw(p, s, a) == p);
             require(hybrid.canWithdraw(p, s, a) == (p && s));
+            require(twin.canWithdraw(p, s, a) == (p && s));
             require(backdoor.canWithdraw(p, s, a) == ((p && s) || a));
         }
     }

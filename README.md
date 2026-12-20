@@ -1,58 +1,71 @@
 # Proof-carrying contracts
 
-**You restore two keys. Your wallet finds an account that recognizes both. Can an admin still withdraw without you?**
+**Can my wallet recognize an account implementation that shipped after the wallet did?**
 
-Compare two [Solidity policies](demo/src/Policies.sol) with the same interface. Both let you withdraw when your two keys approve.
+Imagine you restore two keys. Your wallet discovers an account built by a developer it has never heard of. Before showing it as yours, the wallet needs to decide whether **this implementation, with this configuration, meets the wallet's rules for recovery**.
 
-```solidity
-// Hybrid
-return primary && second;
+One way to decide is to keep an allowlist of reviewed implementations. Here the wallet defines its allowlist **by behavior**. A developer can show that new code qualifies without asking the wallet vendor to add its address or code hash.
 
-// Backdoor
-return (primary && second) || admin;
-```
+## See the wallet decide
 
-Try `canWithdraw(false, false, true)`. The first says **no**. The second says **yes**. A wallet that only tries your own keys misses the difference.
+This demo checks one condition for a two-key account. Both keys must approve the same payment. An administrator must have no way to substitute for either key.
 
-The idea is to let the **wallet choose the rule** and have the **developer prove how the compiled code behaves**. The wallet can then check whether the two agree.
-
-## Try it
-
-With [Elan](https://lean-lang.org/install/) or Lean 4.36.0 installed, run this from the repository root. Elan downloads the pinned toolchain on first use. No chain, keys or package build required.
+Run from the repository root with [Elan](https://lean-lang.org/install/) or Lean 4.36.0 installed. Elan downloads the pinned version on first use.
 
 ```sh
 ./pcc demo
 ```
 
-```text
-canWithdraw(primary, second, admin)
-PASS     Simple  [required: primary]  All 8 decisions match.
-PASS     Hybrid  [required: primary + second]  All 8 decisions match.
-FAIL     Backdoor  [required: primary + second]
-         canWithdraw(false, false, true) returned true, expected false
+| What the wallet sees | Decision | Why |
+| --- | --- | --- |
+| [Hybrid](demo/src/Policies.sol) | **PASS** | Its bundled certificate checks out. |
+| [Twin](demo/src/Twin.sol), a new implementation | **UNKNOWN** | The wallet has no evidence for these bytes yet. |
+| The same Twin, now with the developer's certificate | **PASS** | Different bytecode, same two-key behavior. |
+| [Backdoor](demo/src/Policies.sol) | **FAIL** | The admin can approve a payment without either key. |
+
+**Only the evidence changed between the two Twin rows.** The wallet kept its rule and the account kept its code.
+
+A real recovery wallet would also need authenticated chain data to establish which code is active, who holds the keys and who can upgrade the account. These examples have no mutable configuration. A pass establishes one condition for recovery. It cannot establish account ownership by itself.
+
+## What security property does the wallet choose?
+
+The wallet publishes [a rule named `both`](demo/Demo.lean#L12). The developer can inspect all eight cases with `./pcc property both`. For every combination of three approval results for one payment, the contract must give exactly this answer.
+
+```solidity
+canWithdraw(primary, second, admin) == (primary && second)
 ```
 
-**Change the wallet rule.** Keep the exact same contract. A single-key wallet accepts Simple. A wallet requiring both keys rejects it because the primary key can act alone.
+This checks both directions. An admin override fails because it lets someone else act. A frozen account fails because it refuses the user's valid approvals. The [wallet theorem](demo/Demo.lean#L132) proves that the same comparison works for any implementation whose certificate checks out.
+
+## What does the account developer do?
+
+Suppose you wrote [Twin](demo/src/Twin.sol). You check the second approval first, so your compiled code differs from Hybrid's. To qualify, build the runtime and produce evidence for the wallet's published rule. The build command uses [Foundry](https://getfoundry.sh/) and the [pinned Solidity settings](demo/foundry.toml). Without Foundry, skip the build and use `demo/runtime/Twin.hex` in place of `Twin.hex`.
 
 ```sh
-./pcc verify primary demo/runtime/Simple.hex
-./pcc verify both demo/runtime/Simple.hex
+./pcc build Twin > Twin.hex
+./pcc prove both Twin.hex Twin.pcc
 ```
 
-`verify` returns 0 for agreement, 1 for a counterexample and 2 for unknown bytecode. The demo bundles three proofs. Change a byte in a **copy** of a runtime and verify that copy. The wallet reports `UNKNOWN`.
+Give the wallet `Twin.pcc`. It contains a format identifier, the exact runtime bytes and eight answers. For a new policy, put its Solidity file in `demo/src/` and substitute its contract name for `Twin`. The CLI generates the evidence automatically for policies the small interpreter supports. If you try `./pcc prove both demo/runtime/Backdoor.hex Backdoor.pcc`, it prints the admin-only counterexample and writes no certificate.
 
-## What did we prove?
+## How does the wallet check the developer's work?
 
-The three booleans stand for approval results for one payment. In this example, “hybrid” means two independent approvals. Lean checks the [compiled runtimes](demo/runtime) on every combination in a small interpreter. The [wallet theorem](demo/Demo.lean#L163) says the check passes exactly when the contract gives the wallet's expected answer on all eight inputs. Even a contract that always says no would fail.
+The wallet supplies its own rule and its own copy of the runtime. Here the checked-in fixture stands in for bytes obtained independently from the chain.
 
-Each CLI run rechecks the bundled proofs. The wallet check itself only compares the bytes and the eight answers.
+```sh
+./pcc verify both demo/runtime/Twin.hex Twin.pcc
+```
 
-The backdoor has a valid proof of its behavior. **That proof is what lets the wallet reject it.**
+Try changing `both` to `primary`. The same evidence now produces a counterexample. A primary-only wallet expects the primary approval to suffice, and Twin refuses it.
 
-This example isolates the decision. Anyone can supply the booleans. It does not verify signatures, transfer funds or prove that every withdrawal goes through this function. The interpreter covers these calls and has no proof of equivalence to the full EVM.
+## How far does this go?
 
-## Check the Solidity independently
+The [Lean checker](demo/Demo.lean#L159) compares the bytes and replays all eight calls before using the answers. The `.pcc` file carries the table needed to reconstruct the proof. The wallet never executes developer-supplied Lean code. In this small example, replay costs about as much as generating the evidence.
 
-With Foundry, run `(cd demo && forge test)`. The [tests](demo/test/Policies.t.sol) compile Solidity 0.8.33, check the deployed bytes against the files Lean read, and run all 24 calls on an EVM.
+`verify` returns **0** for agreement, **1** for a proven mismatch and **2** for missing, invalid or unsupported evidence. Run `./pcc test` to check the [Lean proofs](demo/Examples.lean) and independently [test the deployed bytes and all 32 calls](demo/test/Policies.t.sol) in Foundry.
 
-For a proof about **actual balance changes**, see the separate [30-byte vault and offline replay](VAULT.md). That example uses EVMLean and quantifies over callers and balances. Never fund these examples.
+The model covers canonical, zero-value calls to one pure function, up to 512 bytes of code and 128 steps. It assumes the approval results. It does not check signatures, follow every possible withdrawal path or prove that the interpreter matches the full EVM.
+
+For a full account, the developer would also have to prove that every way to move funds or change authority obeys the policy. For a proxy, that includes the upgrade path. The proof would have to say which live values the wallet must check before it applies.
+
+For a separate proof about actual balance changes, see the [30-byte vault](VAULT.md). Never fund these examples.
