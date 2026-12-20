@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+if [ "$#" -eq 3 ] && [ "$1" = verify ]; then
+    case "$3" in
+        /*) ;;
+        *) set -- "$1" "$2" "$PWD/$3" ;;
+    esac
+fi
+cd "$(dirname "$0")"
+PATH="$PATH:$HOME/.elan/bin"
+exec lean -s 65536 --run demo/Demo.lean "$@"
