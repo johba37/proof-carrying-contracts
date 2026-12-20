@@ -1,0 +1,9 @@
+/.lake/
+/lake-packages/
+/exports/
+__pycache__/
+*.olean
+*.olean.*
+*.ilean
+*.ir
+*.trace
