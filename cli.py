@@ -85,13 +85,21 @@ def deployed(address):
     return block, runtime(rpc("eth_getCode", [address, block]))
 
 
-def lean(mode, hours, code, proof=None):
+def lean(mode, hours, code, proof=None, *, trusted_source=None):
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp).resolve()
         source, evidence = path / "code.hex", path / "evidence.pcc"
         source.write_text(code.hex(), encoding="ascii")
         if proof is not None:
             evidence.write_bytes(proof)
+        if trusted_source is not None:
+            # Only an explicit developer request can compile a local Lean file.
+            command = [ROOT / "portable/export", str(hours), source, trusted_source, evidence]
+            proc = subprocess.run(command, capture_output=True, timeout=150)
+            if proc.returncode or proc.stdout not in (b"PASS\n", b"FAIL\n"):
+                detail = proc.stderr.decode(errors="replace").strip()[-1000:]
+                raise ValueError(f"Local proof rejected. {detail}".rstrip())
+            return evidence.read_bytes()
         proc = subprocess.run([ROOT / "portable/pcc", mode, str(hours), source, evidence],
                               capture_output=True, timeout=120)
         if mode == "prove":
@@ -118,14 +126,18 @@ def publish(label, data):
     return key
 
 
-def publish_proof(prop, path):
+def publish_proof(prop, path, trusted_source):
+    if trusted_source is not None:
+        if trusted_source.suffix != ".lean" or not trusted_source.is_file():
+            raise ValueError("--lean requires a trusted local .lean file")
+        trusted_source = trusted_source.resolve(strict=True)
     hours = fetch_policy(prop)
     with path.open("rb") as source:
         raw = source.read(4097)
     if len(raw) > 4096:
         raise ValueError("Runtime file too large")
     code = runtime("0x" + raw.decode("ascii").strip().removeprefix("0x"))
-    raw_proof = lean("prove", hours, code)
+    raw_proof = lean("prove", hours, code, trusted_source=trusted_source)
     if not 0 < len(raw_proof) <= MAX_PROOF:
         raise ValueError("Empty proof or proof exceeds 256 KiB")
     proof = publish("proof", zlib.compress(raw_proof, level=6))
@@ -159,9 +171,11 @@ def main():
     cmds.add_parser("fetch").add_argument("cid")
     publish_cmd = cmds.add_parser("publish").add_subparsers(dest="kind", required=True)
     publish_cmd.add_parser("property").add_argument("hours", type=int)
-    proof = publish_cmd.add_parser("proof")
+    proof = publish_cmd.add_parser("proof", allow_abbrev=False)
     proof.add_argument("property")
     proof.add_argument("runtime", type=Path)
+    proof.add_argument("--lean", metavar="Proof.lean", type=Path,
+                       help="Compile and check a trusted local Lean source file")
     verify = cmds.add_parser("check")
     verify.add_argument("property")
     verify.add_argument("address")
@@ -179,7 +193,7 @@ def main():
             publish("profile", profile())
             print(publish("property", raw))
         else:
-            print(publish_proof(args.property, args.runtime))
+            print(publish_proof(args.property, args.runtime, args.lean))
     else:
         return check(args.property, args.address)
     return 0

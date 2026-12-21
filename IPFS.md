@@ -41,8 +41,6 @@ The test starts a fresh Anvil chain and three temporary Kubo nodes with separate
 
 The 48-hour property occupies 112 bytes. Its shared Lean profile occupies 6,825 bytes. The table shows measured sizes from one run, excluding discovery and network overhead.
 
-The [producer](portable/Prove.lean) ships proofs for ImmediateExit, DelayedExit and VendorVeto. A new runtime needs a developer to supply a Lean proof. The wallet checks the same property for any supported bytecode without a list of known implementations.
-
 The test also checks that ImmediateExit returns UNKNOWN before publication. It prints addresses, runtime hashes and Bitswap payload sizes, then removes the temporary chain and nodes.
 
 To inspect the wallet separately, install it from a trusted copy of the same revision **before** starting the publishers. The [installer](integration/install_wallet.py) copies the checker, model and tooling without producer proofs, contract fixtures or compiled modules.
@@ -53,6 +51,22 @@ python3 integration/install_wallet.py "$wallet"
 "$wallet/pcc" id 48
 python3 integration/e2e.py --wallet-dir "$wallet"
 ```
+
+## Add a new implementation
+
+```sh
+./pcc demo external
+```
+
+[StrictExit](examples/strict-exit/) accepts only a packed 20-byte replacement address. The same wallet checks the deployed controller before and after the developer publishes a proof. Its result changes from `UNKNOWN` to `PASS` without installing any new code.
+
+The developer uses the following command on a dedicated publisher node with the published property CID and compiled runtime. The [example proof](examples/strict-exit/Proof.lean) imports the generated target and proves `Exit.Policy Target.runtime Target.budget`.
+
+```sh
+./pcc publish proof "$property" runtime.hex --lean Proof.lean
+```
+
+Pass only trusted local source to `--lean`. The developer compiles it locally. The wallet checks proof data against its existing model without loading the developer's source. Omitting `--lean` selects the bundled proofs for ImmediateExit, DelayedExit and VendorVeto.
 
 ## What each participant does
 

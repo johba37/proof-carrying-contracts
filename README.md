@@ -9,10 +9,11 @@ cd proof-carrying-contracts
 
 The Lean demos below run locally with [Elan](https://lean-lang.org/install/) or Lean 4.36.0.
 
-[Check a deployed contract using only a property CID and its address](IPFS.md) with Kubo and Foundry.
+[Check a deployed contract using only a property CID and its address](IPFS.md) with Kubo and Foundry. Try a [new developer's implementation](examples/strict-exit/) with the same wallet.
 
 ```sh
-./pcc demo ipfs
+./pcc demo ipfs       # Three bundled exit controllers
+./pcc demo external   # StrictExit supplies its own Lean proof
 ```
 
 ## Right to exit

@@ -10,7 +10,7 @@ FILES = (
 )
 
 
-def validate(directory):
+def snapshot(directory):
     if directory.is_symlink() or not directory.is_dir():
         raise ValueError(f"expected a trusted wallet directory at {directory}")
     allowed = {directory / name for name in FILES}
@@ -20,7 +20,14 @@ def validate(directory):
             raise ValueError(f"unexpected file or link in wallet: {path}")
     for name in FILES:
         path = directory / name
-        if not path.is_file() or path.read_bytes() != (ROOT / name).read_bytes():
+        if not path.is_file():
+            raise ValueError(f"missing wallet file: {name}")
+    return {name: (directory / name).read_bytes() for name in FILES}
+
+
+def validate(directory):
+    for name, data in snapshot(directory).items():
+        if data != (ROOT / name).read_bytes():
             raise ValueError(f"wallet differs from the trusted checker: {name}")
 
 

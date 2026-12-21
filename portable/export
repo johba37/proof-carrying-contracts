@@ -1,0 +1,62 @@
+#!/usr/bin/env -S python3 -I
+"""Compile a trusted local developer proof and export only checked proof data."""
+from pathlib import Path
+import os
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parent
+
+
+def export(hours, runtime, proof, output):
+    if not hours.isascii() or not hours.isdecimal() or int(hours) * 3600 >= 2**256:
+        raise ValueError("Expected whole hours fitting uint256 seconds")
+    if output.exists() or output.is_symlink():
+        raise FileExistsError(f"Refusing to overwrite {output}")
+    pin = (ROOT.parent / "lean-toolchain").read_text().strip()
+    if not pin:
+        raise ValueError("Missing Lean toolchain pin")
+    with tempfile.TemporaryDirectory() as temp:
+        work = Path(temp).resolve()
+        env = dict(os.environ, ELAN_TOOLCHAIN=pin, LEAN_PATH=str(work),
+                   PATH=os.environ["PATH"] + ":" + str(Path.home() / ".elan/bin"))
+        with runtime.open("rb") as source:
+            code = source.read(4097)
+        if len(code) > 4096:
+            raise ValueError("Runtime file too large")
+        (work / "runtime.hex").write_bytes(code)
+        (work / "Target.lean").write_text(
+            'import ExitModel\nnamespace Target\n'
+            'def runtime : Demo.Code := runtime% "runtime.hex"\n'
+            f'def budget : Exit.Word := BitVec.ofNat 256 {int(hours) * 3600}\n'
+            'end Target\n')
+        (work / "Proof.lean").write_bytes(proof.read_bytes())
+        lean = ["lean", "-j1", "-s", "65536"]
+        for src in (ROOT.parent / "demo/Bytecode.lean", ROOT / "ExitModel.lean",
+                    work / "Target.lean", work / "Proof.lean"):
+            subprocess.run([*lean, "-o", work / (src.stem + ".olean"), src],
+                           cwd=src.parent, env=env, stdout=sys.stderr, check=True)
+        subprocess.run([*lean, "--run", ROOT / "Prove.lean", "certificate", hours,
+                        "runtime.hex", "proof.pcc"], cwd=work, env=env, stdout=sys.stderr, check=True)
+        # Recheck with the unmodified wallet, without the producer module path.
+        check = subprocess.run([ROOT / "pcc", "verify", hours, "runtime.hex", "proof.pcc"],
+                               cwd=work, stdout=subprocess.PIPE)
+        if (check.returncode, check.stdout) not in ((0, b"PASS\n"), (1, b"FAIL\n")):
+            raise ValueError("Wallet rejected the proof")
+        with output.open("xb") as dest:
+            dest.write((work / "proof.pcc").read_bytes())
+        sys.stdout.buffer.write(check.stdout)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 5:
+        print("Usage: portable/export HOURS runtime.hex Proof.lean output.pcc", file=sys.stderr)
+        sys.exit(2)
+    try:
+        export(sys.argv[1], *map(Path, sys.argv[2:]))
+    except subprocess.CalledProcessError:
+        sys.exit(2)  # Lean has already printed the diagnostic.
+    except (OSError, ValueError) as err:
+        print(f"Export failed: {err}", file=sys.stderr)
+        sys.exit(2)
