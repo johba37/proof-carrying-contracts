@@ -1,4 +1,4 @@
-import Std
+import Bytecode
 
 /- One wallet question, three bundled examples and an external certificate format.
    Run with ./pcc demo. No Lake dependencies. -/
@@ -17,34 +17,6 @@ def expected (rule : Requirement) (phone laptop _admin : Bool) : Bool :=
 /- A small interpreter for the paths exercised by these fixtures.
    Zero call value, canonical ABI inputs, no gas accounting. Unknown instructions,
    unsupported memory accesses, invalid outputs and fuel exhaustion give none. -/
-structure Code where
-  size : Nat
-  bytes : Nat
-  deriving DecidableEq
-
--- Cap the teaching interpreter at 512 bytes. Preserve leading zero bytes.
-def parse (hex : String) : Code :=
-  let chars := (hex.trimAscii.toString.dropPrefix "0x").toString.toList
-  if chars.length > 1024 || chars.length % 2 != 0 ||
-      !chars.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f') || ('A' ≤ c && c ≤ 'F')) then
-    ⟨0, 0⟩
-  else
-    let value := chars.foldl (fun acc c =>
-      acc * 16 + (if c.isDigit then c.toNat - 48 else c.toLower.toNat - 87)) 0
-    ⟨chars.length / 2, value⟩
-
-def Code.read (c : Code) (pc width : Nat) : Nat :=
-  (c.bytes >>> (8 * (c.size - (pc + width)))) % (256 ^ width)
-
--- A byte inside a PUSH operand cannot be a jump destination.
-def Code.boundary (c : Code) (dst : Nat) : Nat → Nat → Bool
-  | 0, _ => false
-  | fuel + 1, pc =>
-    if pc >= dst then pc == dst else
-    let op := c.read pc 1
-    let width := if 0x60 ≤ op && op ≤ 0x7f then op - 0x5f else 0
-    c.boundary dst fuel (pc + 1 + width)
-
 def bit (b : Bool) : Nat := if b then 1 else 0
 def modulus := 2 ^ 256
 
@@ -197,12 +169,6 @@ def report (name : String) (rule : Requirement) {code : Code}
 def unknown (reason : String) : IO UInt32 := do
   IO.println s!"UNKNOWN  {reason}"
   return 2
-
-def readSmall (path : String) : IO String := do
-  let bytes ← IO.FS.withFile path .read fun h => h.read 4097
-  if bytes.size > 4096 then throw (IO.userError s!"File too large: {path}")
-  let some text := String.fromUTF8? bytes | throw (IO.userError s!"Invalid text: {path}")
-  return text
 
 def verify (rule : Requirement) (path : String) (proofFile : Option String) : IO UInt32 := do
   let code := parse (← readSmall path)

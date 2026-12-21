@@ -1,17 +1,7 @@
 import Demo
-import Lean.Elab.BuiltinTerm
 
 /- Independent kernel reductions for the Solidity fixtures. Run ./pcc test. -/
 namespace Demo.Examples
-
--- Embed the exact byte length and integer as literals for kernel reduction.
-open Lean Elab Term in
-elab "runtime% " path:str : term => do
-  let lit ← elabTerm (← `(include_str $path)) (some (mkConst ``String))
-  let .lit (.strVal hex) := lit | throwError "expected hex text"
-  let c := parse hex
-  if c.size == 0 then throwError "invalid or empty bytecode"
-  return mkApp2 (mkConst ``Code.mk) (mkNatLit c.size) (mkNatLit c.bytes)
 
 def simple := runtime% "runtime/Simple.hex"
 def phoneFirst := runtime% "runtime/PhoneFirst.hex"

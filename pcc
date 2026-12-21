@@ -8,16 +8,9 @@ case "${1:-}" in
         if [ "$#" -ne 2 ]; then echo "Usage: ./pcc build CONTRACT" >&2; exit 2; fi
         cd "$root/demo"
         exec forge inspect "$2" deployedBytecode ;;
-    test)
-        cd "$root/demo"
-        scratch=$(mktemp -d)
-        trap 'rm -f "$scratch/Demo.olean" "$scratch/Demo.olean.private" "$scratch/Demo.olean.server" "$scratch/Demo.ir"; rmdir "$scratch"' EXIT
-        lean -s 65536 -o "$scratch/Demo.olean" "$PWD/Demo.lean"
-        LEAN_PATH="$scratch" lean -s 65536 "$PWD/Examples.lean"
-        forge test
-        exit 0 ;;
     ''|-h|--help)
         cat <<'HELP'
+./pcc exit [MAX_WAIT_HOURS [runtime.hex]]
 ./pcc demo
 ./pcc property RULE
 ./pcc build CONTRACT > runtime.hex
@@ -28,8 +21,29 @@ case "${1:-}" in
 require-both-keys   The phone and laptop must approve the same payment.
 require-phone       The phone approval alone decides.
 
+Exit defaults to 48 hours. A single runtime returns PASS (0), FAIL (1) or UNKNOWN (2).
 Build and test use Foundry in demo/.
 HELP
         exit 0 ;;
 esac
-exec lean -s 65536 --run "$root/demo/Demo.lean" "$@"
+scratch=$(mktemp -d)
+scratch=$(CDPATH= cd -- "$scratch" && pwd)
+trap 'rm -f "$scratch"/*; rmdir "$scratch"' EXIT
+export LEAN_PATH="$scratch"
+compile_module() (
+    cd "$root/demo"
+    lean -s 65536 -o "$scratch/$1.olean" "$PWD/$1.lean"
+)
+compile_module Bytecode
+case "$1" in
+    exit)
+        shift
+        lean -s 65536 --run "$root/demo/Exit.lean" "$@" ;;
+    test)
+        cd "$root/demo"
+        compile_module Demo
+        lean -s 65536 "$PWD/Examples.lean"
+        lean -s 65536 "$PWD/Exit.lean"
+        forge test ;;
+    *) lean -s 65536 --run "$root/demo/Demo.lean" "$@" ;;
+esac

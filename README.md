@@ -1,66 +1,77 @@
 # Proof-carrying contracts
 
-**Can a wallet accept a new account implementation without a software update?**
+**If my wallet vendor disappears tomorrow, can I keep my address and switch the code that controls it?**
 
-Imagine your account uses two keys, one on your phone and one on your laptop. When you restore it, your wallet finds unfamiliar code. How can it tell whether that code requires both keys to approve every payment?
+Imagine importing your key into a new wallet. You can sign, but the code controlling your account requires the old vendor to approve any change. You have the key and you're still stuck.
 
-The wallet defines its **allowlist by behavior**. It publishes a security property. Any account developer can supply a certificate showing how their code behaves. The wallet checks the certificate against the deployed code. If permissions can change, the wallet also needs the current configuration.
+## Right to exit
+
+Here, **exit** means replacing the account's implementation, for example by switching back to a default implementation, without the old vendor's help. The address stays the same. You can leave your assets in place.
+
+A protocol escape hatch would let you leave **after** getting stuck. This experiment asks what an independent signer can check **before** you delegate. Can it require a proof that the proposed code always leaves you a way out?
+
+All three [Solidity controllers](demo/src/Exit.sol) can demonstrate a successful switch during onboarding. Only two let the owner switch alone.
+
+| How I switch | I accept up to 48 hours | I require zero wait |
+| --- | :---: | :---: |
+| **ImmediateExit** · I choose a replacement and switch in one call. | **PASS** | **PASS** |
+| **DelayedExit** · I request a switch, wait 48 hours and confirm. | **PASS** | **FAIL** |
+| **VendorVeto** · The vendor must approve my choice first. | **FAIL** | **FAIL** |
+
+**VendorVeto** can pass a live demo if the vendor cooperates once. Lean proves that if there is no outstanding approval and the vendor stays silent, **no number of retries** can change the selected implementation.
+
+## Who enforces the rule?
+
+The wallet community can publish the rule in Lean. Each account developer supplies a proof for their own bytecode. A signer that adopts the rule can refuse to authorize a delegation if the proof fails or is missing.
 
 ```mermaid
-sequenceDiagram
-    participant D as Account developer
-    participant W as Wallet
-    participant E as Ethereum
-    W->>D: Publish the two-key rule
-    Note over D: Build code and certificate
-    D->>W: Supply the certificate
-    W->>E: Request code at the account address
-    E-->>W: Deployed bytecode
-    Note over W: Match the bytecode and check the rule
+flowchart TD
+    R["Wallet community publishes the exit rule"] --> D["Developer proves it for their bytecode"]
+    R --> S["Independent signer checks the rule, proof and proposed code"]
+    D --> S
+    S -->|PASS| A["Offer the delegation for approval"]
+    S -->|FAIL or UNKNOWN| B["Decline under this policy"]
 ```
 
-## Try the demo
+This requires a trusted signer that controls approval independently of the proposed wallet. A vendor that controls the only signer could skip the check.
 
-Run `./pcc demo` with [Elan](https://lean-lang.org/install/) or Lean 4.36.0. The demo uses local bytecode to check one function, `canWithdraw`. Its three inputs say whether the phone, laptop and admin each approved the same payment.
+## Try it
 
-| Solidity implementation | Wallet decision |
-| --- | --- |
-| [PhoneFirst](demo/src/Policies.sol) checks `phone && laptop` | **PASS** with its bundled certificate |
-| [LaptopFirst](demo/src/LaptopFirst.sol) checks `laptop && phone` | **UNKNOWN** until the developer supplies a certificate |
-| The same LaptopFirst code with its certificate | **PASS** under the same wallet rule |
-| [Backdoor](demo/src/Policies.sol) checks `(phone && laptop) \|\| admin` | **FAIL** because an admin can act alone |
-
-The first two implementations check the approvals in a different order. They compile to different bytecode and give the same answers. You can sign in either order.
-
-## The wallet defines the security property
-
-`require-both-keys` means **allow a payment exactly when the phone and laptop keys both approve it**. An admin can neither substitute for a missing approval nor veto a valid payment.
+With [Elan](https://lean-lang.org/install/) or Lean 4.36.0, run the same code against two policies.
 
 ```sh
-./pcc property require-both-keys
+git clone https://github.com/johba37/proof-carrying-contracts.git
+cd proof-carrying-contracts
+./pcc exit 48
+./pcc exit 0
 ```
 
-This prints the expected answer for all eight combinations of phone, laptop and admin approval. The [wallet theorem](demo/Demo.lean#L132) shows why the same check works for any certified implementation.
-
-## The account developer supplies a certificate
-
-Suppose you wrote `LaptopFirst`. Build it with [Foundry](https://getfoundry.sh/) and generate the certificate with the same CLI.
+To check a single runtime, give the checker an independent copy of the bytes. This example uses [Foundry](https://getfoundry.sh/) to rebuild them.
 
 ```sh
-./pcc build LaptopFirst > LaptopFirst.hex
-./pcc prove require-both-keys LaptopFirst.hex LaptopFirst.pcc
+./pcc build DelayedExit > delayed.hex
+./pcc exit 48 delayed.hex
+./pcc test
 ```
 
-Share `LaptopFirst.pcc`. It contains the format identifier, runtime bytecode and eight answers. To try your own implementation, put the Solidity file in `demo/src/` and use its contract name in the build command.
+The exit demo bundles proofs for three exact runtimes. For a single file, the CLI returns **PASS** (0) for a proof, **FAIL** (1) for a proven violation and **UNKNOWN** (2) for unrecognized bytes. The test suite also compares each deployed runtime with the bytes Lean checked.
 
-## The wallet checks the certificate
+## What the developer proves
 
-The wallet brings its own copy of the deployed code. The [Lean checker](demo/Demo.lean#L159) matches the bytes, replays all eight calls and compares the results with the wallet's rule.
+The [shared Lean property](demo/Exit.lean#L171-L181) asks whether, from **every valid starting state**, the owner can select **any different nonzero implementation address** and keep ownership. One owner call must suffice, or a second call must work once the allowed wait has elapsed, even if other people make arbitrary calls in between.
 
-```sh
-./pcc verify require-both-keys demo/runtime/LaptopFirst.hex LaptopFirst.pcc
-```
+- [Immediate and delayed proofs](demo/Exit.lean#L197-L237) cover existing requests too. The owner can replace an old request and start a fresh timer.
+- [Vendor veto proof](demo/Exit.lean#L239-L255) covers every finite sequence of calls without the vendor.
+- [The checker](demo/Exit.lean#L321-L337) binds each verdict to the exact runtime and the user's waiting period.
 
-Try the same command with `require-phone`. The wallet now expects the phone alone to suffice. LaptopFirst refuses that payment, so the checker shows the exact input where they disagree.
+### What counts as a switch in this demo?
 
-[Lean proofs](demo/Examples.lean) · [Foundry tests](demo/test/Policies.t.sol) · [Separate proof about balance changes](VAULT.md)
+Lean executes the compiled instructions in a [small EVM model](demo/Exit.lean#L25-L89). A switch succeeds when storage slot 1 points to the chosen implementation. The [Foundry test](demo/test/Exit.t.sol) shows the same controller address selecting a different payment policy after a switch. The wait measures contract delay and assumes advancing chain time, enough gas and transaction inclusion.
+
+For a real account, a signer would also need to verify that this pointer actually controls execution, that no other path can rewrite the controller's state, and that the user can call as the recorded owner. For example, these constructors record the deployer as owner. If a factory deployed the controller, the signer would have to check who controls the factory.
+
+## Another rule, same CLI
+
+[Can an admin bypass a two-key payment rule?](PAYMENTS.md) Run `./pcc demo` to see an unfamiliar implementation go from **UNKNOWN** to **PASS** when its developer supplies a certificate. This example includes the commands to create and verify a separate certificate.
+
+[Balance changes and the vault proof](VAULT.md)
