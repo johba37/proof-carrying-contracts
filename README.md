@@ -73,3 +73,5 @@ flowchart LR
 Wallets publish security properties. Developers prove compliance. Anyone can verify it.
 
 No implementation registry. No certification authority.
+
+![In the proposed workflow, wallet vendors select properties suggested by the Ethereum Foundation. Developers supply Lean proofs that wallets check against the policy and deployed bytecode using a shared EVM model.](docs/proof-carrying-contracts.png)
