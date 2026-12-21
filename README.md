@@ -59,3 +59,11 @@ flowchart LR
 ```
 
 [Run the tests](demo/test/) with `./pcc test` and [Foundry](https://getfoundry.sh/) · [Vault proof](VAULT.md)
+
+---
+
+**What if we could standardize behavior without standardizing implementations?**
+
+Wallets publish security properties. Developers prove compliance. Anyone can verify it.
+
+No implementation registry. No certification authority.
