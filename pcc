@@ -4,12 +4,32 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PATH="$PATH:$HOME/.elan/bin:$HOME/.foundry/bin"
 export ELAN_TOOLCHAIN="$(cat "$root/lean-toolchain")"
 case "${1:-}" in
+    init|publish|check|fetch|id) exec python3 -IB "$root/cli.py" "$@" ;;
+    demo)
+        if [ "${2:-}" = ipfs ]; then
+            if [ ! -f "$root/integration/e2e.py" ]; then
+                echo "The IPFS demo requires the full project checkout." >&2
+                exit 2
+            fi
+            shift 2
+            exec python3 -EsBu "$root/integration/e2e.py" "$@"
+        fi ;;
     build)
         if [ "$#" -ne 2 ]; then echo "Usage: ./pcc build CONTRACT" >&2; exit 2; fi
         cd "$root/demo"
         exec forge inspect "$2" deployedBytecode ;;
     ''|-h|--help)
         cat <<'HELP'
+IPFS (Kubo daemon via IPFS_PATH)
+./pcc init [--local]                        Create a dedicated publisher repo, then run ipfs daemon
+./pcc id HOURS                              Compute the property CID offline
+./pcc publish property HOURS                Pin the profile and property
+./pcc publish proof PROPERTY_CID runtime.hex
+./pcc check PROPERTY_CID 0xADDRESS          Read deployed code via ETH_RPC_URL
+./pcc fetch CID                             Print the raw block
+
+Local demos
+./pcc demo ipfs [--hours 0|48]             Start a private Kubo network and local Anvil chain
 ./pcc exit [MAX_WAIT_HOURS [runtime.hex]]
 ./pcc demo
 ./pcc property RULE
@@ -35,11 +55,17 @@ compile_module() (
     lean -s 65536 -o "$scratch/$1.olean" "$PWD/$1.lean"
 )
 compile_module Bytecode
+compile_exit_model() (
+    cd "$root/portable"
+    lean -s 65536 -o "$scratch/ExitModel.olean" "$PWD/ExitModel.lean"
+)
 case "$1" in
     exit)
+        compile_exit_model
         shift
         lean -s 65536 --run "$root/demo/Exit.lean" "$@" ;;
     test)
+        compile_exit_model
         cd "$root/demo"
         compile_module Demo
         lean -s 65536 "$PWD/Examples.lean"

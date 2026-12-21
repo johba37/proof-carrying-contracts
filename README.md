@@ -7,7 +7,13 @@ git clone https://github.com/johba37/proof-carrying-contracts.git
 cd proof-carrying-contracts
 ```
 
-Both demos run locally with [Elan](https://lean-lang.org/install/) or Lean 4.36.0.
+The Lean demos below run locally with [Elan](https://lean-lang.org/install/) or Lean 4.36.0.
+
+[Check a deployed contract using only a property CID and its address](IPFS.md) with Kubo and Foundry.
+
+```sh
+./pcc demo ipfs
+```
 
 ## Right to exit
 
@@ -25,7 +31,7 @@ flowchart LR
     A -->|VendorVeto| D["Stuck without vendor approval"]
 ```
 
-[Exit rule in Lean](demo/Exit.lean#L171-L181) · [Solidity](demo/src/Exit.sol) · [How the proof works](EXIT.md)
+[Exit rule in Lean](portable/ExitModel.lean#L100-L129) · [Solidity](demo/src/Exit.sol) · [How the proof works](EXIT.md)
 
 ## Account spoofing on restore
 

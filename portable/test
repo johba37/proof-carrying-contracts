@@ -1,0 +1,56 @@
+#!/bin/sh
+# Exercise the wallet from a directory without producer code or fixtures.
+set -eu
+cd "$(dirname "$0")"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+python3 -I ../integration/install_wallet.py "$work/wallet"
+wallet="$work/wallet/portable/pcc"
+delayed=../demo/runtime/DelayedExit.hex
+veto=../demo/runtime/VendorVeto.hex
+expect() {
+    want=$1
+    shift
+    status=0
+    out=$("$wallet" verify "$@") || status=$?
+    case "$want:$status:$out" in
+        PASS:0:PASS|FAIL:1:FAIL|UNKNOWN:2:) ;;
+        *) echo "Expected $want, got $status '$out': $*" >&2; exit 1 ;;
+    esac
+}
+./pcc prove 48 "$delayed" "$work/d"
+./pcc prove 48 "$veto" "$work/v"
+expect PASS 48 "$delayed" "$work/d"
+expect FAIL 48 "$veto" "$work/v"
+expect UNKNOWN 48 "$veto" "$work/d"
+sed '1s/PASS/FAIL/' "$work/d" > "$work/forged"
+expect UNKNOWN 48 "$delayed" "$work/forged"
+sed '1s/172800/169200/' "$work/d" > "$work/forged"
+expect UNKNOWN 47 "$delayed" "$work/forged"
+echo 00 > "$work/stop"
+printf 'exit-v1 PASS 172800 1 0\na 0 0\n' > "$work/forged"
+expect UNKNOWN 48 "$work/stop" "$work/forged"
+# Well-typed proof of the correct proposition obtained with sorryAx.
+# Kernel type checking alone would accept it. The axiom audit must refuse.
+cat > "$work/forged" <<'PROOF'
+exit-v1 PASS 172800 1 0
+c Demo.Code.mk
+n 1
+a 0 1
+n 0
+a 2 3
+c BitVec.ofNat
+n 256
+a 5 6
+n 172800
+a 7 8
+c Exit.Policy
+a 10 4
+a 11 9
+c sorryAx 0
+a 13 12
+c Bool.false
+a 14 15
+PROOF
+expect UNKNOWN 48 "$work/stop" "$work/forged"
+echo 'Portable checks passed'

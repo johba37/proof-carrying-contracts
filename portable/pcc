@@ -1,0 +1,37 @@
+#!/bin/sh
+# Compile only local sources in a fresh private module path. A compiler error,
+# crash or timeout must never be confused with a checked negative result.
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+PATH="$PATH:$HOME/.elan/bin"
+ELAN_TOOLCHAIN=$(cat "$root/../lean-toolchain") || exit 2
+[ -n "$ELAN_TOOLCHAIN" ] || exit 2
+export ELAN_TOOLCHAIN
+if [ "$#" -ne 4 ]; then
+    echo "Usage: portable/pcc prove|verify HOURS runtime.hex evidence.pcc" >&2
+    exit 2
+fi
+action=$1
+shift
+scratch=$(mktemp -d) || exit 2
+trap 'rm -f "$scratch"/*; rmdir "$scratch"' EXIT
+export LEAN_PATH="$scratch"
+compile() (
+    cd "$root/$1" || exit 2
+    lean -j1 -s 65536 -o "$scratch/$2.olean" "$PWD/$2.lean"
+)
+compile ../demo Bytecode >&2 || exit 2
+compile . ExitModel >&2 || exit 2
+case "$action" in
+    prove)
+        compile ../demo Exit >&2 || exit 2
+        lean -j1 -s 65536 --run "$root/Prove.lean" "$@" || exit 2 ;;
+    verify)
+        result=$(ulimit -t 35 && ulimit -v 6291456 && lean -M 3072 -j1 -s 65536 --run "$root/Verify.lean" "$@") || exit 2
+        case "$result" in
+            PASS) echo PASS ;;
+            FAIL) echo FAIL; exit 1 ;;
+            *) exit 2 ;;
+        esac ;;
+    *) exit 2 ;;
+esac

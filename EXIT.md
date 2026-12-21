@@ -56,16 +56,18 @@ To check a single runtime, give the checker an independent copy of the bytes. Th
 
 The exit demo bundles proofs for three exact runtimes. For a single file, the CLI returns **PASS** (0) for a proof, **FAIL** (1) for a proven violation and **UNKNOWN** (2) for unrecognized bytes. The test suite also compares each deployed runtime with the bytes Lean checked.
 
+To [verify a deployed controller via IPFS](IPFS.md), the wallet can start with just the property CID and contract address.
+
 ## What the developer proves
 
-The [shared Lean property](demo/Exit.lean#L171-L181) asks whether, from **every valid starting state**, the owner can select **any different nonzero implementation address** and keep ownership. One owner call must suffice, or a second call must work once the allowed wait has elapsed, even if other people make arbitrary calls in between.
+The [shared Lean property](portable/ExitModel.lean#L100-L129) asks whether, from **every valid starting state**, the owner can select **any different nonzero implementation address** and keep ownership. One owner call must suffice, or a second call must work once the allowed wait has elapsed, even if other people make arbitrary calls in between.
 
-- [Immediate and delayed proofs](demo/Exit.lean#L197-L237) cover existing requests too. The owner can replace an old request and start a fresh timer.
-- [Vendor veto proof](demo/Exit.lean#L239-L255) covers every finite sequence of calls without the vendor.
-- [The checker](demo/Exit.lean#L321-L337) binds each verdict to the exact runtime and the user's waiting period.
+- [Immediate and delayed proofs](demo/Exit.lean#L82-L122) cover existing requests too. The owner can replace an old request and start a fresh timer.
+- [Vendor veto proof](demo/Exit.lean#L125-L140) covers every finite sequence of calls without the vendor.
+- [The checker](demo/Exit.lean#L220-L236) binds each verdict to the exact runtime and the user's waiting period.
 
 ### What counts as a switch in this demo?
 
-Lean executes the compiled instructions in a [small EVM model](demo/Exit.lean#L25-L89). A switch succeeds when storage slot 1 points to the chosen implementation. The [Foundry test](demo/test/Exit.t.sol) shows the same controller address selecting a different payment policy after a switch. The wait measures contract delay and assumes advancing chain time, enough gas and transaction inclusion.
+Lean executes the compiled instructions in a [small EVM model](portable/ExitModel.lean#L25-L89). A switch succeeds when storage slot 1 points to the chosen implementation. The [Foundry test](demo/test/Exit.t.sol) shows the same controller address selecting a different payment policy after a switch. The wait measures contract delay and assumes advancing chain time, enough gas and transaction inclusion.
 
 For a real account, a signer would also need to verify that this pointer actually controls execution, that no other path can rewrite the controller's state, and that the user can call as the recorded owner. For example, these constructors record the deployer as owner. If a factory deployed the controller, the signer would have to check who controls the factory.

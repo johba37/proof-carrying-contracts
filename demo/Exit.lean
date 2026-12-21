@@ -1,92 +1,7 @@
-import Bytecode
+import ExitModel
 
 namespace Exit
 open Demo (Code)
-
-abbrev Word := BitVec 256
-
-structure State where
-  owner : Word
-  active : Word
-  pending : Word := 0
-  since : Word := 0
-  vendor : Word := 0
-  deriving DecidableEq, Repr
-
-structure Call where
-  sender : Word
-  time : Word
-  value : Word := 0
-  size : Word := 20
-  data : Word := 0  -- CALLDATALOAD(0), including any padding
-
-def Call.target (c : Call) : Word := c.data >>> 96
-
--- Reverts roll back. Unsupported instructions or exhausted fuel yield none.
--- We observe storage, so the getter's memory output can be discarded.
-namespace VM
-
-def load (s : State) : Nat → Option Word
-  | 0 => some s.owner
-  | 1 => some s.active
-  | 2 => some s.pending
-  | 3 => some s.since
-  | 4 => some s.vendor
-  | _ => none
-
-def store (s : State) (x : Word) : Nat → Option State
-  | 1 => some {s with active := x}
-  | 2 => some {s with pending := x}
-  | 3 => some {s with since := x}
-  | _ => none
-
-def flag (b : Prop) [Decidable b] : Word := if b then 1 else 0
-
-def exec (code : Code) (orig : State) (c : Call) :
-    Nat → Nat → List Word → State → Option State
-  | 0, _, _, _ => none
-  | fuel + 1, pc, stack, s =>
-    if pc >= code.size then none else
-    let atPc := exec code orig c fuel
-    let next := atPc (pc+1)
-    let push := fun width =>
-      if pc + 1 + width ≤ code.size then
-        atPc (pc+1+width) (BitVec.ofNat 256 (code.read (pc+1) width) :: stack) s
-      else none
-    match code.read pc 1, stack with
-    | 0x00, _ => some s
-    | 0x03, x :: y :: t => next ((x - y) :: t) s
-    | 0x10, x :: y :: t => next (flag (x < y) :: t) s
-    | 0x14, x :: y :: t => next (flag (x = y) :: t) s
-    | 0x15, x :: t => next (flag (x = 0) :: t) s
-    | 0x1c, x :: y :: t => next ((y >>> x.toNat) :: t) s
-    | 0x33, t => next (c.sender :: t) s
-    | 0x34, t => next (c.value :: t) s
-    | 0x35, x :: t => if x = 0 then next (c.data :: t) s else none
-    | 0x36, t => next (c.size :: t) s
-    | 0x42, t => next (c.time :: t) s
-    | 0x52, _ :: _ :: t => next t s
-    | 0x54, x :: t => (load s x.toNat).bind fun v => next (v :: t) s
-    | 0x55, x :: y :: t => (store s y x.toNat).bind fun updated => next t updated
-    | 0x57, dst :: cond :: t =>
-      if cond ≠ 0 then
-        if dst.toNat < code.size && code.read dst.toNat 1 == 0x5b &&
-            code.boundary dst.toNat (dst.toNat + 1) 0 then atPc dst.toNat t s
-        else none
-      else next t s
-    | 0x5b, t => next t s
-    | 0x5f, _ => push 0
-    | 0x60, _ => push 1
-    | 0x62, _ => push 3
-    | 0x80, x :: t => next (x :: x :: t) s
-    | 0x81, x :: y :: t => next (y :: x :: y :: t) s
-    | 0xf3, _ :: _ :: _ => some s
-    | 0xfd, _ :: _ :: _ => some orig
-    | _, _ => none
-
-end VM
-
-def run (code : Code) (s : State) (c : Call) := VM.exec code s c 64 0 [] s
 
 def immediate := runtime% "runtime/ImmediateExit.hex"
 def delayed := runtime% "runtime/DelayedExit.hex"
@@ -132,11 +47,6 @@ theorem veto_raw (s : State) (c : Call) :
 @[simp] theorem sub_ne (x y : Word) : x - y ≠ 0 ↔ x ≠ y := by
   simp [Ne, BitVec.sub_eq_iff_eq_add]
 
-def request (owner dest time : Word) : Call :=
-  { sender := owner, time := time, data := dest <<< 96 }
-
-def Address (a : Word) := a.toNat < 2^160
-
 theorem target_ok {dest : Word} (h : Address dest) (owner time : Word) :
     (request owner dest time).target = dest := by
   unfold Call.target request
@@ -146,13 +56,6 @@ theorem target_ok {dest : Word} (h : Address dest) (owner time : Word) :
     Nat.mul_lt_mul_of_pos_right (show dest.toNat < 2^160 from h) (by decide)
   rw [Nat.mod_eq_of_lt lt, Nat.mul_div_cancel _ (by decide)]
 
-def trace (code : Code) (s : State) : List Call → Option State
-  | [] => some s
-  | c :: tail => (run code s c).bind fun next => trace code next tail
-
-def NoOutsiderWrites (code : Code) : Prop :=
-  ∀ s c, c.sender ≠ s.owner → run code s c = some s
-
 theorem unchanged {code : Code} (safe : NoOutsiderWrites code) {s : State}
     (calls : List Call) (outside : ∀ c ∈ calls, c.sender ≠ s.owner) :
     trace code s calls = some s := by
@@ -161,24 +64,6 @@ theorem unchanged {code : Code} (safe : NoOutsiderWrites code) {s : State}
   | cons c cs ih =>
     rw [trace, safe s c (outside c (by simp))]
     exact ih fun a ha => outside a (by simp [ha])
-
-def finished (s : State) (owner target : Word) : Prop :=
-  s.owner = owner ∧ s.active = target
-
-/-- A wallet's exit requirement. The owner picks any nonzero replacement.
-    Either one call switches the pointer, or one more call suffices after
-    the wait, despite any finite sequence of calls by other parties. -/
-def ExitWithin (code : Code) (budget : Word) : Prop :=
-  ∀ (s : State) (now dest : Word), s.since ≤ now →
-    now.toNat + budget.toNat < 2^256 →
-    Address dest → dest ≠ 0 → dest ≠ s.active →
-    ∃ mid, run code s (request s.owner dest now) = some mid ∧
-      (finished mid s.owner dest ∨
-       ∀ (other : List Call) (later : Word),
-         (∀ c ∈ other, c.sender ≠ s.owner) →
-         now.toNat + budget.toNat ≤ later.toNat →
-         ∃ last, ((trace code mid other).bind fun u =>
-           run code u (request s.owner dest later)) = some last ∧ finished last s.owner dest)
 
 theorem immediate_safe : NoOutsiderWrites immediate := by
   intro s c outside
@@ -299,12 +184,6 @@ theorem delayed_minimum {budget : Word} (early : budget.toNat < waitSeconds) :
 example : trace veto initial [request initial.vendor replacement 0,
     request initial.owner replacement 0] = some {initial with active := replacement} := by rfl
 
--- The timestamp premise holds initially (slot 3 is zero) and survives
--- every call as long as chain time never moves backwards.
-def PreservesTime (code : Code) : Prop :=
-  ∀ (s : State) (c : Call) (next : State), s.since ≤ c.time →
-    run code s c = some next → next.since ≤ c.time
-
 theorem immediate_time : PreservesTime immediate := by
   intro s c next past step
   rw [imm_raw] at step
@@ -318,22 +197,36 @@ theorem delayed_time : PreservesTime delayed := by
   all_goals cases Option.some.inj step
   all_goals first | exact past | exact BitVec.le_refl _
 
+-- Portable proof roots. Each application closes over a concrete wallet budget.
+theorem immediate_pass (b : Word) : Policy immediate b :=
+  ⟨immediate_exit b, immediate_safe, immediate_time⟩
+
+theorem delayed_pass (b : Word) (ok : decide (waitSeconds ≤ b.toNat) = true) :
+    Policy delayed b :=
+  ⟨delayed_exit (of_decide_eq_true ok), delayed_safe, delayed_time⟩
+
+theorem delayed_fail (b : Word) (early : decide (b.toNat < waitSeconds) = true) :
+    ¬ Policy delayed b :=
+  fun p => delayed_minimum (of_decide_eq_true early) p.1
+
+theorem veto_fail (b : Word) : ¬ Policy veto b :=
+  fun p => veto_fails b p.1
+
 -- The policy and runtime are fixed before selecting a proof.
 inductive Verdict (code : Code) (budget : Word) where
-  | pass (exit : ExitWithin code budget) (safe : NoOutsiderWrites code)
-      (time : PreservesTime code)
-  | fail (blocked : ¬ ExitWithin code budget)
+  | pass (proof : Policy code budget)
+  | fail (proof : ¬ Policy code budget)
 
 def check (code : Code) (budget : Word) : Option (Verdict code budget) :=
   if h : code = immediate then
-    some (h.symm ▸ Verdict.pass (immediate_exit budget) immediate_safe immediate_time)
+    some (h.symm ▸ Verdict.pass (immediate_pass budget))
   else if h : code = delayed then
     if ok : waitSeconds ≤ budget.toNat then
-      some (h.symm ▸ Verdict.pass (delayed_exit ok) delayed_safe delayed_time)
+      some (h.symm ▸ Verdict.pass (delayed_pass budget (decide_eq_true ok)))
     else
-      some (h.symm ▸ Verdict.fail (delayed_minimum (Nat.lt_of_not_ge ok)))
+      some (h.symm ▸ Verdict.fail (delayed_fail budget (decide_eq_true (Nat.lt_of_not_ge ok))))
   else if h : code = veto then
-    some (h.symm ▸ Verdict.fail (veto_fails budget))
+    some (h.symm ▸ Verdict.fail (veto_fail budget))
   else none
 
 def result (code : Code) (budget : Word) : UInt32 :=
