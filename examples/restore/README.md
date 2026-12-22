@@ -13,7 +13,7 @@ For a separate rule covering a single recovered signer, [try the CREATE2 exercis
 
 ## Check the runtime bytes
 
-From the repository root, use a Kubo node with access to the [published property and proofs](../../docs/ipfs.md). The wallet needs the property CID and its own copy of the runtime bytes.
+Run from the repository root. PCC retrieves the [published property and proofs](../../docs/ipfs.md) over HTTPS by default. The wallet needs the property CID and its own copy of the runtime bytes.
 
 ```sh
 rule=bafyreid4tb5quskz6k42hsodn6loms2evh6zqxws3uwikwyo34dwthf42e

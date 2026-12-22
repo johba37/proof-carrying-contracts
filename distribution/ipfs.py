@@ -1,4 +1,4 @@
-"""Bounded raw and DAG-CBOR blocks and proof indexes via Kubo."""
+"""Read verified blocks via HTTPS or Kubo. Publish only through Kubo."""
 from pathlib import Path
 import fcntl
 import json
@@ -7,6 +7,7 @@ import re
 import secrets
 import subprocess
 
+from . import gateway
 from .content import DAG, PB, RAW, cid, valid
 
 
@@ -22,12 +23,12 @@ def _run(*args, data=b"", timeout=12):
         proc = subprocess.run(["ipfs", f"--timeout={timeout}s", *args], input=data,
                               capture_output=True, timeout=timeout + 2)
     except FileNotFoundError as e:
-        raise IpfsError("Install Kubo and start ipfs daemon, or try pcc help tutorial offline.") from e
+        raise IpfsError("This operation needs Kubo. Install it and start ipfs daemon.") from e
     except (OSError, subprocess.TimeoutExpired) as e:
         raise IpfsError(f"Kubo unavailable: {e}") from e
     if proc.returncode:
         if b"no IPFS repo found" in proc.stderr:
-            raise IpfsError("Set IPFS_PATH to a running Kubo repository. For a new reader, "
+            raise IpfsError("Set IPFS_PATH to a running Kubo repository. For a new node, "
                             "run ipfs init and then ipfs daemon.")
         raise IpfsError(proc.stderr.decode(errors="replace").strip()[:300] or "Kubo failed")
     return proc.stdout
@@ -35,6 +36,15 @@ def _run(*args, data=b"", timeout=12):
 
 def _text(*args, **kwargs):
     return _run(*args, **kwargs).decode("ascii").strip()
+
+
+def require_publisher():
+    """Fail before compiling a proof or creating a key on a stopped node."""
+    try:
+        _run("swarm", "addrs", "local")
+    except IpfsError as err:
+        raise IpfsError("Publishing requires a running Kubo node. Start ipfs daemon. "
+                        "Use pcc prove for a local certificate.") from err
 
 
 def put(data: bytes, codec=RAW) -> str:
@@ -46,10 +56,22 @@ def put(data: bytes, codec=RAW) -> str:
     return key
 
 
+def use_kubo():
+    # A selected repository or private swarm must never leak misses to public gateways.
+    return bool(os.environ.get("IPFS_PATH") or os.environ.get("LIBP2P_FORCE_PNET") == "1")
+
+
 def get(key: str, limit: int = MAX_BLOCK) -> bytes:
+    if limit < 0:
+        raise IpfsError("Invalid block size limit")
     codec = DAG if valid(key, DAG) else RAW
     if not valid(key, codec):
         raise IpfsError("Expected a raw or DAG-CBOR CIDv1 with a SHA-256 digest")
+    if not use_kubo():
+        try:
+            return gateway.read(key, codec, min(MAX_BLOCK, limit))[0]
+        except ValueError as err:
+            raise IpfsError(str(err)) from err
     # Read a single Bitswap block. Never traverse a caller-supplied UnixFS tree.
     data = _run("block", "get", key, timeout=75)
     if len(data) > min(MAX_BLOCK, limit) or cid(data, codec) != key:
@@ -86,6 +108,7 @@ def _publish(label, root):
 
 def init_index():
     """Create a new secondary IPNS name. Never publish under the node identity."""
+    require_publisher()
     label = "pcc-" + secrets.token_hex(16)
     name = _text("key", "gen", "--type=ed25519", label)
     if not NAME.fullmatch(name):
@@ -149,23 +172,34 @@ def indexes():
     return tuple(dict.fromkeys(sources))
 
 
+def _lookup(source, key):
+    if not use_kubo():
+        codec = None if NAME.fullmatch(source) else DAG if valid(source, DAG) else PB
+        return gateway.lookup(source, codec, key, MAX_BLOCK)
+    root = source
+    if NAME.fullmatch(source):
+        path = _text("name", "resolve", "--recursive=false", "--nocache", source, timeout=15)
+        root = path.removeprefix("/ipfs/")
+        if path != f"/ipfs/{root}" or not (valid(root, DAG) or valid(root, PB)):
+            return None
+    path = _text("resolve", f"/ipfs/{root}/{key}", timeout=15)
+    proof = path.removeprefix("/ipfs/")
+    return proof if path == f"/ipfs/{proof}" and valid(proof) else None
+
+
 def discover(property_cid: str, runtime_sha256: str):
     """Read one direct link per index. Only the verifier accepts a proof."""
     key = cid(marker(property_cid, runtime_sha256))
     seen = set()
+    error = None
     for source in indexes():
         try:
-            if NAME.fullmatch(source):
-                path = _text("name", "resolve", "--recursive=false", "--nocache", source, timeout=15)
-                root = path.removeprefix("/ipfs/")
-                if path != f"/ipfs/{root}" or not (valid(root, DAG) or valid(root, PB)):
-                    continue
-            else:
-                root = source
-            path = _text("resolve", f"/ipfs/{root}/{key}", timeout=15)
-            proof = path.removeprefix("/ipfs/")
-            if path == f"/ipfs/{proof}" and valid(proof) and proof not in seen:
-                seen.add(proof)
-                yield proof
-        except IpfsError:
+            proof = _lookup(source, key)
+        except ValueError as err:
+            error = err
             continue
+        if proof and proof not in seen:
+            seen.add(proof)
+            yield proof
+    if error and not seen and not use_kubo():
+        raise IpfsError(f"Could not read proof index. {error}") from error

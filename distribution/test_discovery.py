@@ -13,6 +13,7 @@ CID = ipfs.cid(b"rule", ipfs.DAG)
 DIGEST = "00" * 32
 
 
+@patch.dict(os.environ, IPFS_PATH="/unused-kubo-test-repo")
 class IndexDiscovery(unittest.TestCase):
     def test_explicit_snapshots_are_lazy_and_deduplicated(self):
         proof = ipfs.cid(b"proof")
@@ -59,6 +60,7 @@ class IndexDiscovery(unittest.TestCase):
                 ipfs._entries(name)
 
 
+@patch.dict(os.environ, IPFS_PATH="/unused-kubo-test-repo")
 class CatalogBudget(unittest.TestCase):
     def setUp(self):
         # 255 long labels and one slightly shorter one fill the JSON budget.

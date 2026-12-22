@@ -12,7 +12,7 @@ VERIFIER = (
 )
 FILES = VERIFIER + (
     "pcc", "distribution/cli.py", "distribution/commands.py", "distribution/ipfs.py",
-    "distribution/domains.py", "distribution/catalog.py",
+    "distribution/domains.py", "distribution/catalog.py", "distribution/gateway.py",
     "distribution/project.py", "distribution/ethereum.py", "distribution/property_dag.py",
     "distribution/resolver.py", "distribution/lean_env.py", "distribution/bundle.py",
     "distribution/display.py", "distribution/proving.py", "distribution/library.py",

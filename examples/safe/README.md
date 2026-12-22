@@ -6,7 +6,7 @@ The wallet chooses the expected address independently of what it reads from the 
 
 ## Check the live account
 
-Run from the repository root with a running Kubo node. PCC discovers the proof over IPFS.
+Run from the repository root. PCC discovers the proof over HTTPS by default.
 
 ```sh
 export ETH_RPC_URL=https://ethereum-rpc.publicnode.com

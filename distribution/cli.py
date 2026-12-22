@@ -475,6 +475,7 @@ def main():
             catalog.validate_name(args.name)
         if args.kind is not None and (args.expect is not None or args.domain is not None):
             parser.error("Use project flags with bare publish, or put --domain after publish catalog.")
+        ipfs.require_publisher()
         if args.kind is None:
             terms = project.read()
             entries = project.entries(terms)

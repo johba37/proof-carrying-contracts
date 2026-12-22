@@ -123,7 +123,7 @@ class Project(unittest.TestCase):
                 self.assertEqual(cli.main(), 0)
             return out.getvalue().strip()
 
-        with patch.object(cli, "lean"), \
+        with patch.object(ipfs, "require_publisher"), patch.object(cli, "lean"), \
                 patch.object(ipfs, "put", side_effect=ipfs.cid) as put:
             with self.assertRaises(ValueError):
                 run("id", "48")

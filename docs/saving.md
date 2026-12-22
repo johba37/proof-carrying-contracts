@@ -2,7 +2,7 @@
 
 Use `pcc fetch` to take a copy of one rule with you. To remember just its name and CID in a working directory, use [`pcc add`](catalogs.md#use-a-short-name).
 
-With a running IPFS node and access to Winterlock's catalog, run these commands in a directory you can write to.
+Run these commands in a writable directory with internet access.
 
 ```sh
 pcc list winterlock.app

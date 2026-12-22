@@ -8,7 +8,7 @@ USAGE_ERROR = 64
 PURPOSE = "Publish security properties and check smart contract bytecode with Lean."
 PROPERTY = "DOMAIN/NAME, CATALOG_CID/NAME, a property CID or a local name"
 EXITS = "PASS 0 means proved. FAIL 1 means refuted. UNKNOWN 2 means no verdict. Usage errors exit 64."
-PUBLISHER = "Use a running Kubo node. Shared nodes work."
+PUBLISHER = "Publishing requires a running Kubo node."
 TUTORIAL = """Try a local proof offline
 
 Start in a new directory with the pinned Lean toolchain installed.
@@ -78,7 +78,7 @@ def make_parser():
     listing = add("list", "Find catalogs, fetched copies and local names",
                   "Outside a project, browse bundled and last-seen names offline. "
                   "Inside a project or fetched directory, list local names. "
-                  "Supply a domain or catalog CID to read it online via IPFS. "
+                  "Supply a domain or catalog CID to read it via HTTPS. Set IPFS_PATH for Kubo. "
                   "A listing alone does not download the rules.",
                   "pcc list\npcc list --all --json\npcc list winterlock.app",
                   usage=["[DOMAIN_OR_CID | --all] [--json]"])
@@ -178,7 +178,7 @@ def make_parser():
         "pcc init\npcc build\npcc list\npcc id size-limit")
 
     prove = add("prove", "Create and check a local proof or refutation",
-                "Start with a built or fetched rule and runtime hex. Review the starter before "
+                "Use a published, built or fetched rule and runtime hex. Review the starter before "
                 "compiling it. Lean can run code. CHECKED means the certificate is valid. "
                 "Run pcc check to get the verdict. Nothing is published. See pcc help tutorial.",
                 "pcc prove size-limit runtime.hex --init Proof.lean\n"
@@ -243,7 +243,7 @@ def make_parser():
                 "First publish the rule. Compile trusted Lean source again, check the certificate, pin the proof on IPFS "
                 "and print the proof CID. Share the snapshot CID from stderr via PCC_INDEXES. "
                 "To accumulate proofs under a stable name, set PCC_PUBLISH_INDEX to the name "
-                "from pcc init --index. " + PUBLISHER,
+                "from pcc init --index. For a local certificate use pcc prove. " + PUBLISHER,
                 "pcc publish proof size-limit runtime.hex --lean Proof.lean", parent=kinds)
     proof.add_argument("property", metavar="PROPERTY", help=PROPERTY)
     proof.add_argument("runtime", type=Path, metavar="RUNTIME", help="File containing deployed runtime hex")

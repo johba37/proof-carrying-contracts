@@ -94,7 +94,7 @@ theorem certificate : Target.property Target.runtime := by
 # Developer
 proof=$(pcc publish proof "$catalog/size-limit" runtime.hex --lean Proof.lean)
 
-# Wallet, with ETH_RPC_URL and a separate Kubo node
+# Wallet, with ETH_RPC_URL
 pcc check "$catalog/size-limit" "$address" --proof "$proof"
 ```
 

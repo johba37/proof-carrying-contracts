@@ -44,7 +44,7 @@ def render():
     paragraph("DOMAIN/NAME", "Look up the current DNSLink or ENS catalog and read a rule via IPFS. "
               "Browsing can show an unsigned DNS answer with a warning. Checking and pinning by DNS require DNSSEC.")
     paragraph("CATALOG_CID/NAME", "Use a specific IPFS catalog snapshot without resolving a domain.")
-    paragraph("CID", "Select one immutable property directly. An IPFS node is needed to retrieve it.")
+    paragraph("CID", "Select one immutable property directly. PCC reads it through HTTPS gateways by default.")
     paragraph("NAME", "Resolve a short name in the current directory. Built and fetched rules work "
               "offline. A choice saved with pcc add fixes the CID but still needs IPFS to load the rule.")
     lines.append(".SH COMMANDS")
@@ -85,7 +85,11 @@ def render():
     lines.extend((".PP", "For catalog or batch checks, FAIL takes precedence over UNKNOWN, then PASS. "
                   "pcc env lean passes through the Lean process status.",
                   ".SH ENVIRONMENT"))
-    paragraph("IPFS_PATH", "Optional Kubo repository. Readers and publishers can use the same running node.")
+    paragraph("PCC_GATEWAYS", "Up to four comma-separated HTTPS origins serving raw blocks. "
+              "Defaults to https://gateway.pinata.cloud then https://trustless-gateway.link. "
+              "Gateways see requested IDs. PCC checks each CID. IPNS lookups are untrusted hints.")
+    paragraph("IPFS_PATH", "Set to a Kubo repository to disable public gateway requests. "
+              "LIBP2P_FORCE_PNET=1 also disables them. Publishing requires Kubo.")
     paragraph("PCC_INDEXES", "Comma-separated list of up to 32 proof index CIDs or IPNS names. "
               "Replaces the default Winterlock snapshot. Include indexes for linked proofs. "
               "A reader can always supply a specific top-level proof with --proof.")
@@ -97,7 +101,7 @@ def render():
     paragraph("ETH_RPC_URL", "HTTP or HTTPS Ethereum RPC endpoint for deployments.")
     paragraph("ENS_RPC_URL", "Ethereum mainnet RPC endpoint for ENS. Defaults to ETH_RPC_URL. "
               "ENS also requires Foundry cast.")
-    paragraph("PCC_NO_CACHE", "Set to 1 to skip browsing history and the compiled Lean module cache.")
+    paragraph("PCC_NO_CACHE", "Set to 1 to skip browsing history, gateway block reuse and the compiled Lean module cache.")
     lines.append(".SH FILES")
     paragraph("pcc.toml", "Local project, tracked CID choices or a fetched rule. In a source project "
               'the [properties] table maps each label to a file, for example size-limit = "SizeLimit.lean".')
@@ -109,7 +113,7 @@ def render():
     paragraph("~/.cache/pcc-lean", "Compiled installed modules. Proofs and verdicts are checked on each run.")
     lines.extend((".SH EXAMPLES", ".SS Offline proof"))
     literal(commands.TUTORIAL.split("\n\n", 1)[1])
-    lines.extend((".SS Online inspection", "With Kubo running and delv installed, try"))
+    lines.extend((".SS Online inspection", "With delv installed, try"))
     literal("pcc list winterlock.app\npcc show winterlock.app/right-to-exit\n"
             "pcc fetch winterlock.app/right-to-exit\ncd right-to-exit\npcc show right-to-exit")
     lines.extend((".SS Publish the tutorial project",

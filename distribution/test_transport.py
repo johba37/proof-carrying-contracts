@@ -26,6 +26,7 @@ def publish_term(term):
     return ipfs.put(dag.predicate(term), ipfs.DAG)
 
 
+@patch.dict(os.environ, IPFS_PATH="/unused-kubo-test-repo")
 class Transport(unittest.TestCase):
     def test_strict_raw_cid(self):
         key = ipfs.cid(b"helloworld")

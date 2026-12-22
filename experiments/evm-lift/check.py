@@ -26,12 +26,12 @@ PROOF = "bafkreidsex5kzvosulnyd37dhj7ecaz523dtc34sgr5tb6fx2h3hik55se"
 def check(args):
     online = not (args.build or args.replay)
     tools = ["git", "lake", "lean", "anvil"]
-    if online or args.publish:
+    if args.publish or (online and ipfs.use_kubo()):
         tools.append("ipfs")
     missing = [tool for tool in tools if not shutil.which(tool)]
     if missing:
         raise ValueError(f"Missing tools: {', '.join(missing)}")
-    if online or args.publish:
+    if args.publish or (online and ipfs.use_kubo()):
         subprocess.run(["ipfs", "id", "--format=<id>"], stdout=subprocess.DEVNULL,
                        check=True, timeout=15)
     owner = dependencies.prepare(args.build)
@@ -68,7 +68,7 @@ def check(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, prog="./tools/examples lifecycle",
-                                     epilog="By default, retrieve the property and proof from a running Kubo node.")
+                                     epilog="Read via HTTPS by default. Set IPFS_PATH to read via Kubo.")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--build", action="store_true", help="produce the proof locally from the Lean sources")
     mode.add_argument("--replay", type=Path, metavar="DIR", help="use property.expr and proof.zlib from DIR")

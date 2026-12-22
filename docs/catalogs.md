@@ -32,7 +32,7 @@ To define a property from a local Lean file, start with [Authoring](authoring.md
 
 ## Publish from a shared node
 
-Use an existing Kubo daemon or run `ipfs init` once and start `ipfs daemon`. Set `IPFS_PATH` only if you use a nondefault repository. Publishing properties and catalogs needs no IPNS key.
+Use an existing Kubo daemon or run `ipfs init` once and start `ipfs daemon`. Set `IPFS_PATH` to the repository to read newly published blocks directly, for example `export IPFS_PATH="$HOME/.ipfs"`. Publishing properties and catalogs needs no IPNS key.
 
 From the project root, choose a fresh filename for the catalog. These commands publish to the configured IPFS network.
 
@@ -67,7 +67,7 @@ pcc fetch right-to-exit --out saved-exit
 
 ## Inspect and adopt
 
-With a running Kubo node, use a domain that has installed a record.
+Use a domain that has installed a record. PCC reads the catalog over HTTPS by default.
 
 ```sh
 ./pcc list example.org

@@ -11,7 +11,7 @@ property=bafyreic747h3bqm26rrealdkcn2ioe3bqtqx7cflwf7qxm6qj2sywfv6q4
 ./pcc check "$property" "$address"
 ```
 
-This assumes a running Kubo node at `IPFS_PATH`, a trusted RPC at `ETH_RPC_URL` supporting canonical block-hash reads, and an address with published evidence. To try it from scratch, run the private test below.
+This assumes a trusted RPC at `ETH_RPC_URL` supporting canonical block-hash reads and an address with published evidence. To try it from scratch, run the private test below.
 
 ```mermaid
 flowchart LR
@@ -20,6 +20,14 @@ flowchart LR
     I -->|Candidate evidence| W["Wallet checks with Lean"]
     E["Ethereum RPC"] -->|Deployed bytes| W
 ```
+
+## Reading through HTTPS
+
+PCC requests [raw IPFS blocks](https://docs.ipfs.tech/reference/http/gateway/) from `https://gateway.pinata.cloud` first and `https://trustless-gateway.link` second. Every block must match its CID and size limit. PCC retries the next gateway on a timeout, redirect, HTTP error, oversized response or CID mismatch. Lean checks the certificate locally. If PCC cannot establish a verdict, `check` returns UNKNOWN.
+
+Gateway operators can see your IP address and requested identifiers. Configure up to four comma-separated HTTPS origins with `PCC_GATEWAYS` to replace the defaults. Each origin must serve `/ipfs/<cid>?format=raw` directly. PCC keeps up to 16 verified immutable blocks in memory for the current process. Set `PCC_NO_CACHE=1` to disable reuse.
+
+For local or private data, set `IPFS_PATH` to the Kubo repository before running PCC. This setting and `LIBP2P_FORCE_PNET=1` disable all gateway requests, including fallback on a miss. Publishing always uses Kubo.
 
 ## Check values that can change
 
@@ -117,6 +125,8 @@ pcc check "$property" --runtime runtime.hex
 
 Setting `PCC_INDEXES` replaces the default [Winterlock snapshot](#mirror-the-winterlock-examples). Supply up to 32 sources separated by commas, for example `PCC_INDEXES="$alice,$bob"`. This includes the indexes for any premises of a linked proof. A new publisher must share their index or proof CID. Pinning a proof alone does not advertise it to all readers. A check with no verified answer returns UNKNOWN.
 
+HTTPS readers resolve links locally in verified PCC snapshots and flat UnixFS proof directories. For an IPNS name, the gateway must return the raw index at `/ipns/<name>?format=raw` with its CID in `X-Ipfs-Roots`. PCC checks the block against that CID and treats the name resolution as an untrusted hint. Use a fixed snapshot for a specific release or Kubo for signed IPNS resolution and sharded directories.
+
 **Mirror a release.** Run `ipfs pin add "$snapshot"` on any node with the index snapshot CID from stderr. This retains the proofs through IPLD links. Pin the property roots separately. A fixed snapshot survives a publisher going offline as long as a mirror serves it. Following future updates requires the publisher to maintain the IPNS record.
 
 ### Mirror the Winterlock examples
@@ -144,7 +154,7 @@ Each update pins a new snapshot, replacing the mapping for that claim while pres
 
 ## Retrieve the mathematical definitions
 
-Reproduce the example CID offline from the [wallet rules](../examples/wallet-rules/). Then use a Kubo node with access to the published blocks to inspect what that CID commits to.
+Reproduce the example CID offline from the [wallet rules](../examples/wallet-rules/). Then retrieve the published blocks to inspect what that CID commits to.
 
 ```sh
 (cd examples/wallet-rules && ../../pcc build)

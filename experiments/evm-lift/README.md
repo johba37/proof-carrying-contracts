@@ -4,13 +4,13 @@ For this [Ethereum account](../../examples/recovery/account.py), a wallet can ch
 
 ## Run it
 
-From a Linux checkout with Python 3.11+, Git, uv, Elan, Foundry’s Anvil and a running Kubo node, run
+From a Linux checkout with Python 3.11+, Git, uv, Elan and Foundry’s Anvil, run
 
 ```sh
 ./tools/examples lifecycle --out lifecycle-checked
 ```
 
-The first run downloads and builds [pinned Lean dependencies](dependencies.py) in `~/.cache/pcc-evm`. Allow several GB of disk space and time for Lean compilation. Later runs reuse this build. Set `IPFS_PATH` if your Kubo node uses a separate repository. If IPFS cannot reach a provider, run `./tools/examples lifecycle --build` to produce the evidence locally.
+The first run downloads and builds [pinned Lean dependencies](dependencies.py) in `~/.cache/pcc-evm`. Allow several GB of disk space and time for Lean compilation. Later runs reuse this build. PCC reads via [HTTPS gateways](../../docs/ipfs.md#reading-through-https) by default. Set `IPFS_PATH` to read via Kubo. If IPFS cannot reach a provider, run `./tools/examples lifecycle --build` to produce the evidence locally.
 
 The command fetches four IPFS blocks, rechecks the proof and runs [the wallet test](wallet_test.py) on a disposable Prague chain. Expect `PASS` for the single-signer account before and after deployment and `UNKNOWN` for both 124-byte variants. The test prefunds the predicted address, deploys the account and pays the full balance to a fresh recipient. Omit `--out` for a disposable run.
 
