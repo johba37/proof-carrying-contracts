@@ -31,7 +31,7 @@ class OfflineReplay(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             directory = install_verifier(Path(tmp) / "checker")
             for name in ("cli.py", "pcc", "distribution/resolver.py", "distribution/ipfs.py",
-                         "distribution/ethereum.py", "portable/export", "portable/Prove.lean"):
+                         "distribution/ethereum.py", "portable/export", "portable/Prove.lean", "portable/PccPack.lean"):
                 self.assertFalse((directory / name).exists())
             subprocess.run([sys.executable, "-ISB", "-c", """
 import os, sys

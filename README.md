@@ -62,6 +62,8 @@ The [rule](examples/restore/) checks all eight combinations of three approval fl
 
 For a [full recovery exercise](examples/recovery/), run `./tools/examples recovery`. It restores a test signer, checks three CREATE2 addresses before and after deployment, then tries signed ETH transfers. Two accounts have identical code. Only one of them allows a second signer.
 
+For the [single-signer EVM proof](experiments/evm-lift/), run `./tools/examples lifecycle` with Kubo running. It fetches the proof from IPFS, verifies it in Lean, then prefunds a predicted address, deploys the account and withdraws its balance on Anvil. The first run builds a separate EVM model.
+
 [Verify once and evaluate offline](docs/runtime.md) with `pcc prepare` and `pcc evaluate`. A wallet can reuse a checked predicate across deployments without running Lean during recovery.
 
 ## 2. Right to exit

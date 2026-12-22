@@ -8,7 +8,7 @@ VERIFIER = (
     "distribution/composition.py", "distribution/content.py", "distribution/identity.py",
     "distribution/inputs.py", "distribution/models.py", "distribution/verifier.py", "distribution/predicate.py",
     "portable/modules.py", "portable/runtime.py", "lean-toolchain", "demo/Bytecode.lean",
-    "portable/ExitModel.lean", "portable/Predicate.lean", "portable/pcc", "portable/Verify.lean",
+    "portable/ExitModel.lean", "portable/PccCodec.lean", "portable/Predicate.lean", "portable/pcc", "portable/Verify.lean",
 )
 FILES = VERIFIER + (
     "pcc", "cli.py", "distribution/commands.py", "distribution/ipfs.py", "distribution/domains.py", "distribution/catalog.py",

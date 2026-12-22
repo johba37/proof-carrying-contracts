@@ -50,4 +50,8 @@ The [account](account.py) accepts [EIP-191](https://eips.ethereum.org/EIPS/eip-1
 
 ## Trust boundary
 
-This is a local integration exercise. The directory is simulated and Anvil supplies the trusted headers. A wallet needs its own trusted, fresh chain view. Lean decodes the signer comparisons and matches the surrounding byte sequences. The interpretation of the fixed signature and payment blocks, factory and constructor still relies on review and execution tests. A full EVM semantics proof remains open. The wallet trusts the prepared file CID from its build and the small interpreter.
+This is a local integration exercise. The directory is simulated and Anvil supplies the trusted headers. A wallet needs its own trusted, fresh chain view. Lean decodes the signer comparisons and matches the surrounding byte sequences. The interpretation of the fixed signature and payment blocks, factory and constructor still relies on review and execution tests. The wallet trusts the prepared file CID from its build and the small interpreter.
+
+## Follow the single-signer account through the EVM
+
+The [lifecycle experiment](../../experiments/evm-lift/) checks the 20-byte factory, both constructor writes, runtime installation, payment authorization and withdrawal in Lean. Run `./tools/examples lifecycle` to verify its published certificate. This stronger property covers the 117-byte runtime. The two 124-byte candidates give `UNKNOWN` under that property.

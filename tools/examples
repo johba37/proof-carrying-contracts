@@ -21,6 +21,9 @@ Private IPFS and Anvil
   lean-account DIR                Check a proxy from a trusted Lean Account checkout
   external [--negative-tests] [--wallet-dir DIR]
 
+Public IPFS and Anvil
+  lifecycle [--out DIR]           Verify deployment and withdrawal, then exercise both (uv)
+
 Payment experiments
   property RULE
   build CONTRACT > runtime.hex
@@ -36,6 +39,9 @@ HELP
 
 case "${1:-}" in
     ''|-h|--help) usage; exit 0 ;;
+    lifecycle)
+        shift
+        exec uv run --no-project --script "$root/experiments/evm-lift/check.py" "$@" ;;
     recovery)
         shift
         exec uv run --no-project --script "$root/integration/recovery_flow.py" "$@" ;;

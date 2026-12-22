@@ -8,7 +8,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-SOURCES = (ROOT.parent / "demo/Bytecode.lean", ROOT / "ExitModel.lean", ROOT / "Predicate.lean")
+SOURCES = (ROOT.parent / "demo/Bytecode.lean", ROOT / "ExitModel.lean", ROOT / "PccCodec.lean",
+           ROOT / "Predicate.lean")
 FILES = tuple(src.stem + ".olean" for src in SOURCES)
 
 

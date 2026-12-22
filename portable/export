@@ -80,7 +80,7 @@ def export(source, output, predicate=None, runtime=None, names=(), components=()
         print(f"Compiling {source.name}…", file=sys.stderr, flush=True)
         module.write_bytes(source.read_bytes())
         lean = ["lean", "-j1", "-s", "65536"]
-        for src in [*sources, module]:
+        for src in [ROOT / "PccPack.lean", *sources, module]:
             subprocess.run([*lean, "-o", work / (src.stem + ".olean"), src],
                            cwd=src.parent, env=env, stdout=sys.stderr, check=True)
         result = "evidence.pcc" if components else "result.pcc"

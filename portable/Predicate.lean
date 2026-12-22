@@ -1,5 +1,4 @@
-import Lean.Environment
-import Lean.Util.FoldConsts
+import PccCodec
 import Bytecode
 
 /- The only untrusted inputs are runtime bytes and a backwards-referencing
@@ -31,65 +30,6 @@ def readRuntime (path : String) : IO Demo.Code := do
 elab "runtimeCode%" : term => do
   let code ← readRuntime "runtime.hex"
   return mkApp2 (mkConst `Demo.Code.mk) (mkNatLit code.size) (mkNatLit code.bytes)
-
-def nat (s : String) : Option Nat := do
-  let n ← s.toNat?
-  guard (toString n == s)
-  return n
-
-def small (s : String) : Option Nat := do
-  let n ← nat s
-  guard (n ≤ 8)
-  return n
-
-def decode (rows : List String) (runtime : Option Nat := none) : Option (Array Expr) := do
-  guard (rows.length ≤ 16384)
-  let mut terms : Array Expr := #[]
-  for row in rows do
-    guard (row.utf8ByteSize ≤ 1300)
-    let ref := fun i => (nat i).bind (fun j => terms[j]?)
-    let term ← match row.splitOn " " with
-      | ["a", f, x] => pure <| mkApp (← ref f) (← ref x)
-      | ["l", t, b] => pure <| mkLambda .anonymous .default (← ref t) (← ref b)
-      | ["p", t, b] => pure <| mkForall .anonymous .default (← ref t) (← ref b)
-      | ["d", t, v, b] => pure <| mkLet .anonymous (← ref t) (← ref v) (← ref b)
-      | ["b", i] =>
-        let j ← nat i
-        guard (j ≤ 16384)
-        pure <| mkBVar j
-      -- Only the proof decoder supplies this runtime. Predicates are closed.
-      | ["r"] => pure <| mkRawNatLit (← runtime)
-      | ["n", n] => pure <| mkRawNatLit (← nat n)
-      | ["s", i] => pure <| mkSort (Level.ofNat (← small i))
-      | ["j", n, i, x] => pure <| mkProj n.toName (← small i) (← ref x)
-      | "c" :: n :: us =>
-        guard (us.length ≤ 8)
-        pure <| mkConst n.toName (← us.mapM fun i => do pure <| Level.ofNat (← small i))
-      | _ => none
-    terms := terms.push term
-  return terms
-
--- Inspect the entire dependency closure, including helper theorem bodies.
-partial def audit (env : Kernel.Environment) (n : Name) : StateT NameSet IO Unit := do
-  if (← get).contains n then return
-  modify (·.insert n)
-  let some ci := env.find? n | throw <| IO.userError s!"missing constant {n}"
-  if ci.isUnsafe || ci.isPartial then throw <| IO.userError s!"unsafe constant {n}"
-  if ci matches .axiomInfo .. then
-    unless [`propext, `Classical.choice, `Quot.sound].contains n do
-      throw <| IO.userError s!"forbidden axiom {n}"
-  for dep in ci.getUsedConstantsAsSet do audit env dep
-
-def readTable (path : String) : IO (String × List String) := do
-  let data ← IO.FS.withFile path .read fun handle => handle.read 262145
-  let some text := String.fromUTF8? data | throw <| IO.userError "invalid UTF-8 table"
-  unless data.size ≤ 262144 && text.endsWith "\n" do
-    throw <| IO.userError "invalid table size or terminator"
-  let header :: rows := (text.dropEnd 1).toString.splitOn "\n" | throw <| IO.userError "empty table"
-  return (header, rows)
-
-def bindInputs (count : Nat) (body : Expr) : Expr :=
-  (List.range count).foldl (fun t _ => mkForall .anonymous .default (mkConst `Nat) t) body
 
 def predicateType (count : Nat) :=
   mkForall .anonymous .default (mkConst `Demo.Code) (bindInputs count (mkSort .zero))
@@ -142,14 +82,6 @@ def selectIndices {α : Type} (items : Array α) (ids : List Nat) : IO (List α)
   ids.mapM fun i => do
     let some item := items[i]? | throw <| IO.userError "unknown index"
     return item
-
--- The certificate proves the evaluator correct for ALL values, in the order
--- committed by the predicate. No observation from a publisher enters the goal.
-def evaluationGoal (policy evaluator : Expr) (count : Nat) : Expr :=
-  let args := ((List.range count).reverse.map mkBVar).toArray
-  let result := mkApp3 (mkConst `Eq [.succ .zero]) (mkConst `Bool)
-    (mkAppN evaluator args) (mkConst `Bool.true)
-  bindInputs count (mkApp2 (mkConst `Iff) (mkAppN (policy.liftLooseBVars 0 count) args) result)
 
 -- Apply the selected runtime, then each additional code's exact size and bytes.
 def applyCodes (rule : Expr) (codes : List Expr) : IO Expr := do

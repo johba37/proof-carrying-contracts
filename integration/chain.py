@@ -53,8 +53,10 @@ def build_and_run(root):
 
 
 @contextmanager
-def anvil(root):
+def anvil(root, *, trace_steps=False):
     cmd = ["anvil", "--host", "127.0.0.1", "--port", "0", "--hardfork", "prague", "--no-cors"]
+    if trace_steps:
+        cmd.append("--steps-tracing")
     with daemon(cmd, root, dict(PATH=PATH, HOME=str(root)), "Listening on") as log:
         port = re.search(r"Listening on 127\.0\.0\.1:(\d+)", log.read_text()).group(1)
         url = f"http://127.0.0.1:{port}"

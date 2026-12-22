@@ -30,6 +30,7 @@ def authenticate(root, address, evidence, *, factory=None):
             "Expected an ordinary factory address")
     maker = verify(root, factory, evidence["factory"], ())
     require(maker.code == FACTORY, "Unsupported factory runtime")
+    require(maker.nonce < 2**64 - 1, "Factory cannot increment its nonce")
     before = verify(root, address, evidence["account"], ())
     require(before.nonce == 0 and not before.code and before.storage_root == EMPTY_TRIE,
             "Expected an unused or prefunded address")

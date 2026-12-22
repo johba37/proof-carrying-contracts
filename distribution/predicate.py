@@ -9,7 +9,7 @@ FORMAT = "pcc-guard-v1"
 
 
 def _run(program, words):
-    # Mirrors readProgram in portable/Verify.lean. Distinguish bool from int.
+    # Mirrors readProgram in portable/PccCodec.lean. Distinguish bool from int.
     if type(program) is not str or not 1 <= len(program) <= 127:
         raise ValueError("Invalid predicate length")
     stack = []

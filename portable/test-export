@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 python3 -I ../integration/install_wallet.py "$work/developer"
-cp export Prove.lean "$work/developer/portable/"
+cp export PccPack.lean Prove.lean "$work/developer/portable/"
 cat > "$work/OneByte.lean" <<'LEAN'
 import ExitModel
 def expectedSize (n : Nat) : Prop := n = 1

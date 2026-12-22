@@ -14,7 +14,7 @@ from local import run, swarm
 def prepare(tmp):
     # No producer fixtures or bundled proof modules in the developer toolkit.
     tools = install(tmp / "developer")
-    for name in ("export", "Prove.lean"):
+    for name in ("export", "PccPack.lean", "Prove.lean"):
         shutil.copy(ROOT / "portable" / name, tools / "portable" / name)
     project = tmp / "strict-exit"
     (project / "src").mkdir(parents=True)
