@@ -1,5 +1,7 @@
-/.lake/
-/lake-packages/
+/experiments/vault/.lake/
+/experiments/vault/lake-packages/
+/experiments/vault/exports/
+/experiments/vault/sweep/
 /exports/
 __pycache__/
 *.olean

@@ -88,7 +88,7 @@ def main():
         # A previous release can use older CLI entry points. The verification
         # model, kernel replay and dependency files must still match exactly.
         for name, data in original.items():
-            if name not in ("pcc", "cli.py") and data != (ROOT / name).read_bytes():
+            if name not in ("pcc", "distribution/cli.py") and data != (ROOT / name).read_bytes():
                 raise RuntimeError(f"Different checker file: {name}")
         publisher, project = prepare(tmp)
         exercise(wallet, publisher, project, args.negative_tests)

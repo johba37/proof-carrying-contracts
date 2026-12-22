@@ -3,9 +3,7 @@ import unittest
 from unittest.mock import Mock, call, patch
 import zlib
 
-import cli
-from distribution import verifier
-from distribution import ethereum, inputs, ipfs
+from distribution import cli, ethereum, inputs, ipfs, verifier
 
 ADDRESS = "0x" + "0a" * 20
 BLOCK = {"blockHash": "0x" + "ca" * 32, "requireCanonical": True}

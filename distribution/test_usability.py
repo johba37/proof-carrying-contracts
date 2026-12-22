@@ -8,8 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import cli
-from distribution import catalog, display, identity, ipfs, verifier
+from distribution import catalog, cli, display, identity, ipfs, verifier
 from portable import modules
 
 TERM = b"predicate-v1\nc Demo.Code\nc True\nl 0 1\n"

@@ -44,4 +44,4 @@ certificate=$(pcc publish proof "$property" runtime.hex --lean Proof.lean)
 echo "$certificate"
 ```
 
-[Install the CLI](docs/install.md) · [Define a rule](AUTHORING.md)
+[Install the CLI](docs/install.md) · [Define a rule](docs/authoring.md) · [Documentation](docs/)

@@ -6,7 +6,7 @@ To read a definition behind a published rule, ask for it by its fully qualified 
 pcc show winterlock.app/right-to-exit --print Exit.ExitWithin
 ```
 
-The first expression applies `Exit.Policy` with a 172,800-second budget. Its unfolding shows three obligations. The requested definition then shows the quantifiers over states, destinations, calls and times. To review the remaining obligations against the **same property**, copy the property CID from the output and use it in both commands. For the [Winterlock snapshot](../CATALOGS.md#winterlock-snapshot), run
+The first expression applies `Exit.Policy` with a 172,800-second budget. Its unfolding shows three obligations. The requested definition then shows the quantifiers over states, destinations, calls and times. To review the remaining obligations against the **same property**, copy the property CID from the output and use it in both commands. For the [Winterlock snapshot](catalogs.md#winterlock-snapshot), run
 
 ```sh
 property=bafyreic747h3bqm26rrealdkcn2ioe3bqtqx7cflwf7qxm6qj2sywfv6q4
@@ -52,4 +52,4 @@ PCC checks the model sources and toolchain pin, prepares the installed modules i
 
 PCC can reuse compiled copies of `Bytecode`, `ExitModel` and `Predicate` in the user's private `~/.cache/pcc-lean` directory. The cache key covers the installed sources and toolchain pin. PCC checks the file digests before reuse. This cache holds only installed modules. Proofs and verdicts are checked on each run. Set `PCC_NO_CACHE=1` to compile the modules afresh.
 
-This command accepts one local Lean file. It supplies the models independently of any selected property or runtime. It does not generate `Target` or export a portable predicate. Use [`pcc build`](../AUTHORING.md#create-and-review-a-project-offline) to check whether a property can be exported and to compute its CID.
+This command accepts one local Lean file. It supplies the models independently of any selected property or runtime. It does not generate `Target` or export a portable predicate. Use [`pcc build`](authoring.md#create-and-review-a-project-offline) to check whether a property can be exported and to compute its CID.

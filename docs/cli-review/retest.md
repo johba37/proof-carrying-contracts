@@ -20,7 +20,7 @@ A separate review found that an empty shell variable passed to `--proof` could t
 
 Three new testers started with preview `fe1d20c73f37`.
 
-- The reader found all three rules and reopened a moved copy offline. They needed the [exit walkthrough](../../EXIT.md) to understand the storage write, possible second call and transaction inclusion assumption. Those points are now in the CLI guide for this property.
+- The reader found all three rules and reopened a moved copy offline. They needed the [exit walkthrough](../exit.md) to understand the storage write, possible second call and transaction inclusion assumption. Those points are now in the CLI guide for this property.
 - The integration tester obtained PASS at Ethereum block 26681543 and FAIL at 26681546 by changing the last digit of the expected implementation. They confirmed the runtime, slot and block hashes against the same RPC provider. The missing input produced UNKNOWN with exit code 2 but lacked context. The CLI now keeps the property CID and target when a resolved check encounters an error.
 - The Lean author renamed a rule and recovered from an export error using the authoring guide. The template and [local walkthrough](../local-proofs.md) now explain that the filename and exported definition must agree. Their custom rule required a runtime of two to four bytes. They produced a 425-byte certificate for `0x600000`.
 
@@ -43,7 +43,7 @@ python3 -B -m unittest integration.test_install
 
 ## Reproduce the offline check
 
-From the repository root with PCC installed and the [catalog](../../CATALOGS.md#winterlock-snapshot) available, run
+From the repository root with PCC installed and the [catalog](../catalogs.md#winterlock-snapshot) available, run
 
 ```sh
 repo=$PWD
@@ -68,4 +68,4 @@ The expected result is PASS. The example checkout supplies both runtime and evid
 
 These are simulated user sessions on a shared Linux host with a preinstalled toolchain. Some Lean operations took tens of seconds under load. The public catalog used an existing Kubo node and a DNSSEC-capable resolver. The Safe checks relied on the RPC provider's account and block data. These sessions did not test a new public release or a second physical host.
 
-Short English guides are installed for three exact property IDs. Read the [exit example](../../EXIT.md) for all assumptions. JSON output covers a single target and property. Early errors before resolution may have only a reason and verdict. Local proof files support a single runtime. Linked proofs use IPFS discovery.
+Short English guides are installed for three exact property IDs. Read the [exit example](../exit.md) for all assumptions. JSON output covers a single target and property. Early errors before resolution may have only a reason and verdict. Local proof files support a single runtime. Linked proofs use IPFS discovery.

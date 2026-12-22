@@ -30,7 +30,7 @@ class OfflineReplay(unittest.TestCase):
     def test_isolated_installation(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = install_verifier(Path(tmp) / "checker")
-            for name in ("cli.py", "pcc", "distribution/resolver.py", "distribution/ipfs.py",
+            for name in ("distribution/cli.py", "pcc", "distribution/resolver.py", "distribution/ipfs.py",
                          "distribution/ethereum.py", "portable/export", "portable/Prove.lean", "portable/PccPack.lean"):
                 self.assertFalse((directory / name).exists())
             subprocess.run([sys.executable, "-ISB", "-c", """
@@ -38,7 +38,7 @@ import os, sys
 sys.path.insert(0, os.getcwd())
 from distribution import verifier
 verifier.identity.check_installation()
-assert 'cli' not in sys.modules and 'socket' not in sys.modules
+assert 'distribution.cli' not in sys.modules and 'socket' not in sys.modules
 """], cwd=directory, check=True)
 
     def test_reconstruct_graph_and_preserve_rows(self):

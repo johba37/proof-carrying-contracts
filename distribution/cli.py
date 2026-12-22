@@ -7,7 +7,7 @@ import sys
 import tempfile
 import zlib
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from distribution import catalog, composition, domains, inputs, ipfs, models, project, property_dag, resolver, verifier
 from distribution import bundle, commands, display, lean_env, library, predicate, proving

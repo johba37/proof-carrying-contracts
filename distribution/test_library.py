@@ -8,8 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import cli
-from distribution import bundle, catalog, domains, identity, ipfs, library, property_dag
+from distribution import bundle, catalog, cli, domains, identity, ipfs, library, property_dag
 
 RULE = b"predicate-v1\nc Demo.Code\nc True\nl 0 1\n"
 KEY = identity.property_id(RULE)

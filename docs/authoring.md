@@ -1,6 +1,6 @@
 # Publish a Lean security property
 
-[Try a local proof before publishing](docs/local-proofs.md) · [Inspect and type-check Lean files](docs/lean-env.md)
+[Try a local proof before publishing](local-proofs.md) · [Inspect and type-check Lean files](lean-env.md)
 
 An organization can publish a rule from its own repository. An account developer imports the rule by CID, then supplies a proof about a specific runtime. The wallet verifies both against the installed Lean model.
 
@@ -16,7 +16,7 @@ flowchart LR
     R["Runtime from Ethereum"] --> W
 ```
 
-The [example project](examples/wallet-rules/) publishes a 48-hour exit rule and a separate restriction on outsider writes. The [StrictExit proof](examples/strict-exit/Proof.lean) works with the exit rule.
+The [example project](../examples/wallet-rules/) publishes a 48-hour exit rule and a separate restriction on outsider writes. The [StrictExit proof](../examples/strict-exit/Proof.lean) works with the exit rule.
 
 ## Create and review a project offline
 
@@ -55,11 +55,11 @@ pcc id size-limit
 
 The build prints the catalog CID on stdout and the rules and sizes on stderr. It inlines local helpers, exports the predicate as a compact Lean expression, and checks its type and dependencies with the installed kernel. It rejects unfinished terms and unauthorized axioms. Review what the predicate actually says. Lean can also type-check a rule that always returns true.
 
-Keep one file per property in the project directory. Put any helper definitions in that file. Import [Bytecode](demo/Bytecode.lean) for byte-level rules or [ExitModel](portable/ExitModel.lean) for the exit interpreter. The exported predicate determines the model. A reference to an `Exit.*` constant or projection selects the exit environment. Other rules use the smaller bytecode environment. A proof must work in the same environment as its rule. The current portable format supports closed predicates over that environment and a bounded subset of Lean expressions. Arbitrary external packages and new inductive types are outside this first version.
+Keep one file per property in the project directory. Put any helper definitions in that file. Import [Bytecode](../demo/Bytecode.lean) for byte-level rules or [ExitModel](../portable/ExitModel.lean) for the exit interpreter. The exported predicate determines the model. A reference to an `Exit.*` constant or projection selects the exit environment. Other rules use the smaller bytecode environment. A proof must work in the same environment as its rule. The current portable format supports closed predicates over that environment and a bounded subset of Lean expressions. Arbitrary external packages and new inductive types are outside this first version.
 
 ## Publish the reviewed build
 
-Use a [running Kubo node](CATALOGS.md#publish-from-a-shared-node). In the author project, run
+Use a [running Kubo node](catalogs.md#publish-from-a-shared-node). In the author project, run
 
 ```sh
 catalog=$(pcc publish --expect "$reviewed" --domain example.org)
@@ -98,13 +98,13 @@ proof=$(pcc publish proof "$catalog/size-limit" runtime.hex --lean Proof.lean)
 pcc check "$catalog/size-limit" "$address" --proof "$proof"
 ```
 
-To publish many proofs under one stable name, set up a [proof index](IPFS.md#proof-indexes). Readers can then omit `--proof`.
+To publish many proofs under one stable name, set up a [proof index](ipfs.md#proof-indexes). Readers can then omit `--proof`.
 
 The developer can also prove the negation with `¬ Target.property Target.runtime`. The wallet reconstructs the exact target from the selected predicate and Ethereum bytecode. It kernel-checks the downloaded data without compiling the author's or developer's source. A valid refutation yields FAIL. Unavailable or rejected evidence yields UNKNOWN.
 
 ## Add deployment or wallet inputs
 
-Declare up to eight distinct sources. For each scalar source, append a `Nat` argument to the Lean definition after `Demo.Code`, in the same order. Scalar values are unsigned 256-bit integers. The [owner example](examples/owner-check/) includes the full project and a reusable developer proof.
+Declare up to eight distinct sources. For each scalar source, append a `Nat` argument to the Lean definition after `Demo.Code`, in the same order. Scalar values are unsigned 256-bit integers. The [owner example](../examples/owner-check/) includes the full project and a reusable developer proof.
 
 ```toml
 [properties]
@@ -147,14 +147,14 @@ Declare all code inputs first. Each uses one of eight available sources and supp
 
 A premise on subject 1 with its own `code:2` input needs the path `code:7/2` in the example above. PCC derives that mapping automatically. A delegate call using the original target's storage needs a path from the target.
 
-Write the [link theorem](examples/composition/Link.lean) with one `Demo.Code` argument per code input, then the premise proofs in order, then any scalar arguments. With scalar arguments, prove equivalence to `evaluate` for every value. Without them, [prove the conclusion directly](examples/graph/Safe.lean). A link can use 1–8 premises. Each can itself be proved by composition. The leaves supply positive proofs. Scalar inputs belong to the final property. See the [complete graph example](examples/graph/) and [limits](ASSUMPTIONS.md).
+Write the [link theorem](../examples/composition/Link.lean) with one `Demo.Code` argument per code input, then the premise proofs in order, then any scalar arguments. With scalar arguments, prove equivalence to `evaluate` for every value. Without them, [prove the conclusion directly](../examples/graph/Safe.lean). A link can use 1–8 premises. Each can itself be proved by composition. The leaves supply positive proofs. Scalar inputs belong to the final property. See the [complete graph example](../examples/graph/) and [limits](assumptions.md).
 
 ## Test on a private network
 
-From the full checkout, run `python3 -B -u integration/author_flow.py` with the [local demo dependencies](IPFS.md#run-the-whole-exchange-locally). It builds with IPFS disabled, uses three independent Kubo stores, verifies a deployed controller, and deliberately advertises the same proof against a stricter property.
+From the full checkout, run `python3 -B -u integration/author_flow.py` with the [local demo dependencies](ipfs.md#run-the-whole-exchange-locally). It builds with IPFS disabled, uses three independent Kubo stores, verifies a deployed controller, and deliberately advertises the same proof against a stricter property.
 
 ## Identity
 
 Each authored root is a DAG-CBOR map linking the selected model and a raw `predicate-v1` expression table. The label belongs to the catalog. Changing the label preserves the property CID and changes the catalog CID. To publish just one rule, run `pcc publish property size-limit`. It returns the same CID as `pcc id size-limit`. Two rules that produce different expression tables have different CIDs, even if they are mathematically equivalent.
 
-For a real example, see [RightToExit.lean](examples/wallet-rules/RightToExit.lean). The time limit is part of the predicate. The wallet applies every predicate to the deployed bytes in exactly the same way. See [the assumptions shared by all rules](ASSUMPTIONS.md).
+For a real example, see [RightToExit.lean](../examples/wallet-rules/RightToExit.lean). The time limit is part of the predicate. The wallet applies every predicate to the deployed bytes in exactly the same way. See [the assumptions shared by all rules](assumptions.md).

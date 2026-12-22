@@ -12,7 +12,7 @@ From the checkout, run `./tools/examples --help` for the full list. Try the [off
 - [Composition](../examples/composition/) checks 100 proxies with the same pair of runtimes.
 - [Shared proofs](../examples/graph/) reuse an intermediate result across two branches of a proof.
 - [Lean Account](../examples/lean-account/) checks the proxy, expected bootloader, verifier and signer.
-- [Right to exit](../EXIT.md) compares three controllers against two deadlines.
+- [Right to exit](exit.md) compares three controllers against two deadlines.
 
 ## Earlier experiments
 
@@ -42,6 +42,6 @@ A different developer can supply evidence for the same payment rule.
 ./tools/examples verify require-both-keys demo/runtime/LaptopFirst.hex LaptopFirst.pcc
 ```
 
-[Wallet theorem](../demo/Demo.lean#L104-L116) · [Solidity](../demo/src/Policies.sol) · [Payment demo](../PAYMENTS.md) · [Vault proof](../VAULT.md)
+[Wallet theorem](../demo/Demo.lean#L104-L116) · [Solidity](../demo/src/Policies.sol) · [Payment demo](payments.md) · [Vault proof](../experiments/vault/README.md)
 
 ![Wallet vendors choose properties, developers supply proofs, and wallets check the policy and deployed bytecode against a shared model.](proof-carrying-contracts.png)

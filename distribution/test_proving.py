@@ -7,8 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-import cli
-from distribution import composition, content, identity, ipfs, proving, verifier
+from distribution import cli, composition, content, identity, ipfs, proving, verifier
 
 RULE = b"predicate-v1\nc Demo.Code\nc True\nl 0 1\n"
 KEY = identity.property_id(RULE)

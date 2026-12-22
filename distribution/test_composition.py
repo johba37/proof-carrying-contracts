@@ -4,8 +4,7 @@ import unittest
 from unittest.mock import call, patch
 import zlib
 
-import cli
-from distribution import composition as link, ethereum, inputs, ipfs, property_dag, resolver, verifier
+from distribution import cli, composition as link, ethereum, inputs, ipfs, property_dag, resolver, verifier
 
 PROXY = b"\x00\x01"
 IMPL = b"\x00\x02"

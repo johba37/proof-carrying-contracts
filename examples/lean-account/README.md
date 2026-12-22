@@ -15,7 +15,7 @@ flowchart LR
 
 ## Reproduce locally
 
-Use the [demo prerequisites](../../IPFS.md#run-the-whole-exchange-locally), Git, Cast and Solidity 0.8.33. From the PCC checkout, prepare a trusted source tree once. The first Forge build can install the compiler.
+Use the [demo prerequisites](../../docs/ipfs.md#run-the-whole-exchange-locally), Git, Cast and Solidity 0.8.33. From the PCC checkout, prepare a trusted source tree once. The first Forge build can install the compiler.
 
 ```sh
 upstream=$(mktemp -d)/lean-account

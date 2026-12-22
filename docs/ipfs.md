@@ -1,6 +1,6 @@
 # Check a deployed contract from a property CID and an address
 
-[More examples](docs/examples.md) · [Author a property](AUTHORING.md) · [DNS and ENS catalogs](CATALOGS.md) · [The exit rule](EXIT.md)
+[More examples](examples.md) · [Author a property](authoring.md) · [DNS and ENS catalogs](catalogs.md) · [The exit rule](exit.md)
 
 **Can I switch implementations within 48 hours if the vendor disappears?**
 
@@ -23,7 +23,7 @@ flowchart LR
 
 ## Check values that can change
 
-A property can name storage slots, the deployed address, the chain ID and values supplied by the wallet. These sources belong to the property CID. Their current values stay out of IPFS. One developer proof can therefore cover different owners of the same runtime. Try the [live input demo](examples/owner-check/).
+A property can name storage slots, the deployed address, the chain ID and values supplied by the wallet. These sources belong to the property CID. Their current values stay out of IPFS. One developer proof can therefore cover different owners of the same runtime. Try the [live input demo](../examples/owner-check/).
 
 ```sh
 ./tools/examples inputs
@@ -33,11 +33,11 @@ The wallet asks its trusted RPC for the latest block hash and uses that hash wit
 
 ## Discover a proof graph
 
-Run [the proxy example](examples/composition/) with `./tools/examples composition` or [the shared proof example](examples/graph/) with `./tools/examples graph`. The wallet starts with the property CID, target address and any named inputs. It reads all code paths declared by that property at one block hash.
+Run [the proxy example](../examples/composition/) with `./tools/examples composition` or [the shared proof example](../examples/graph/) with `./tools/examples graph`. The wallet starts with the property CID, target address and any named inputs. It reads all code paths declared by that property at one block hash.
 
 A link proof names the property and code positions for each premise. Position 0 is the target of that proof. Further positions follow its declared code inputs. The wallet resolves each premise by property CID and observed runtime digest, repeating until it reaches ordinary positive proofs. It checks each distinct claim once per graph, even when two branches need it. Supplying `--proof` chooses the final proof only.
 
-Each compressed proof is an independent raw IPFS block. Link headers contain text references. Pin the properties and their evidence separately. A developer can publish a replacement implementation proof without republishing the composition theorem. Link proofs from the earlier fixed-pair experiment need to be rebuilt with [indexed references](AUTHORING.md#compose-proofs). Existing property CIDs and ordinary proofs are unchanged.
+Each compressed proof is an independent raw IPFS block. Link headers contain text references. Pin the properties and their evidence separately. A developer can publish a replacement implementation proof without republishing the composition theorem. Link proofs from the earlier fixed-pair experiment need to be rebuilt with [indexed references](authoring.md#compose-proofs). Existing property CIDs and ordinary proofs are unchanged.
 
 ## Verify offline
 
@@ -51,7 +51,7 @@ flowchart LR
     V --> D["PASS / FAIL / UNKNOWN"]
 ```
 
-A wallet can call the [verifier](distribution/verifier.py) directly. Here is the internal Python interface for a property with a wallet input named `owner`. The wallet chooses `prop`, `address` and an integer `owner`.
+A wallet can call the [verifier](../distribution/verifier.py) directly. Here is the internal Python interface for a property with a wallet input named `owner`. The wallet chooses `prop`, `address` and an integer `owner`.
 
 ```python
 from distribution import ethereum, inputs, property_dag, resolver, verifier
@@ -71,7 +71,7 @@ statuses = verifier.verify(prop, codes, rows, claims)
 
 A replay answers the question for the supplied bytes and values. The wallet remains responsible for authenticating them and deciding whether its snapshot is fresh enough. Keep the block hash and addresses with the wallet's record of the check. A new block may change the result.
 
-Run `./tools/examples graph` to see the same six claims checked in a [separate installation](integration/install_wallet.py) with only the verifier and its dependencies. The [test](integration/offline.py) uses a private network namespace when available on Linux. The interface stays internal. There is no new file format or publication step.
+Run `./tools/examples graph` to see the same six claims checked in a [separate installation](../integration/install_wallet.py) with only the verifier and its dependencies. The [test](../integration/offline.py) uses a private network namespace when available on Linux. The interface stays internal. There is no new file format or publication step.
 
 ## Check bytes from another source
 
@@ -144,7 +144,7 @@ Each update pins a new snapshot, replacing the mapping for that claim while pres
 
 ## Retrieve the mathematical definitions
 
-Reproduce the example CID offline from the [wallet rules](examples/wallet-rules/). Then use a Kubo node with access to the published blocks to inspect what that CID commits to.
+Reproduce the example CID offline from the [wallet rules](../examples/wallet-rules/). Then use a Kubo node with access to the published blocks to inspect what that CID commits to.
 
 ```sh
 (cd examples/wallet-rules && ../../pcc build)
@@ -155,7 +155,7 @@ property=$(cd examples/wallet-rules && ../../pcc id right-to-exit)
 ./pcc fetch --raw "$property" > property.cbor
 ```
 
-Each property links a Lean expression and one [installed model](distribution/models.py). For the exit example the model is [ExitModel](portable/ExitModel.lean). The 48-hour deadline lives in [the expression](examples/wallet-rules/RightToExit.lean). `show` renders it in Lean. `fetch --definitions` checks all five blocks and emits the shared export of 694 declarations (1,298,108 bytes).
+Each property links a Lean expression and one [installed model](../distribution/models.py). For the exit example the model is [ExitModel](../portable/ExitModel.lean). The 48-hour deadline lives in [the expression](../examples/wallet-rules/RightToExit.lean). `show` renders it in Lean. `fetch --definitions` checks all five blocks and emits the shared export of 694 declarations (1,298,108 bytes).
 
 ```mermaid
 flowchart TD
@@ -171,9 +171,9 @@ The root and definitions index use DAG-CBOR. Each predicate is a raw expression 
 
 A rule like `code.size < 512` uses the smaller Bytecode model. Its graph consists of a 99-byte root, a 180-byte predicate, a 76-byte index and one 54,761-byte compressed block. That totals 55,116 bytes. Other bytecode rules reuse the index and model. The two environments have separate exports, so a catalog using both pins both sets of blocks.
 
-[Rebuild and check the exported definitions](tools/exit-model/README.md) with the pinned QED reader. QED checks the reconstructed declaration hashes and axiom sets at build time. The CID identifies an exact encoding, so changing serialization or compression can change it. Wallets compare the property to the reviewed model locally and can check a runtime without downloading the exported definitions, Rust or QED.
+[Rebuild and check the exported definitions](../tools/exit-model/README.md) with the pinned QED reader. QED checks the reconstructed declaration hashes and axiom sets at build time. The CID identifies an exact encoding, so changing serialization or compression can change it. Wallets compare the property to the reviewed model locally and can check a runtime without downloading the exported definitions, Rust or QED.
 
-The compact `proof-v2` format requires rebuilding and reannouncing earlier proofs. This proof format change preserves property CIDs. The two rules in [wallet-rules](examples/wallet-rules/) keep their existing CIDs. Bytecode-only predicates previously linked to ExitModel now have new CIDs. Rebuild and republish those properties, proof announcements and affected catalogs. Review the new CIDs before updating wallet pins.
+The compact `proof-v2` format requires rebuilding and reannouncing earlier proofs. This proof format change preserves property CIDs. The two rules in [wallet-rules](../examples/wallet-rules/) keep their existing CIDs. Bytecode-only predicates previously linked to ExitModel now have new CIDs. Rebuild and republish those properties, proof announcements and affected catalogs. Review the new CIDs before updating wallet pins.
 
 ## Run the whole exchange locally
 
@@ -197,7 +197,7 @@ These measurements exclude discovery and network overhead. In the 48-hour run th
 
 The test also checks that ImmediateExit returns UNKNOWN before publication. It prints addresses, runtime hashes and Bitswap payload sizes, then removes the temporary chain and nodes.
 
-To inspect the wallet separately, install it from a trusted copy of the same revision **before** starting the publishers. The [installer](integration/install_wallet.py) copies the checker, model and tooling without producer proofs, contract fixtures or compiled modules.
+To inspect the wallet separately, install it from a trusted copy of the same revision **before** starting the publishers. The [installer](../integration/install_wallet.py) copies the checker, model and tooling without producer proofs, contract fixtures or compiled modules.
 
 ```sh
 wallet=$(mktemp -d)/wallet
@@ -211,9 +211,9 @@ python3 integration/install_wallet.py "$wallet"
 ./tools/examples external
 ```
 
-[StrictExit](examples/strict-exit/) accepts only a packed 20-byte replacement address. The same wallet checks the deployed controller before and after the developer publishes a proof. Its result changes from `UNKNOWN` to `PASS` without installing any new code.
+[StrictExit](../examples/strict-exit/) accepts only a packed 20-byte replacement address. The same wallet checks the deployed controller before and after the developer publishes a proof. Its result changes from `UNKNOWN` to `PASS` without installing any new code.
 
-The developer uses the following command on a running Kubo node with the published property CID and compiled runtime. The [example proof](examples/strict-exit/Proof.lean) imports the generated target and proves `Target.property Target.runtime`.
+The developer uses the following command on a running Kubo node with the published property CID and compiled runtime. The [example proof](../examples/strict-exit/Proof.lean) imports the generated target and proves `Target.property Target.runtime`.
 
 ```sh
 ./pcc publish proof "$property" runtime.hex --lean Proof.lean
@@ -223,7 +223,7 @@ Pass only trusted local source to `--lean`. The developer compiles it locally. T
 
 ## What each participant does
 
-The [private harness](integration/local.py) starts ordinary Kubo nodes. It shares the public index names before any proof exists. Each participant uses its own blockstore.
+The [private harness](../integration/local.py) starts ordinary Kubo nodes. It shares the public index names before any proof exists. Each participant uses its own blockstore.
 
 1. The community runs `pcc build` and `pcc publish --expect "$reviewed"` in its project. A catalog lists the property CIDs.
 2. The developer runs `pcc publish proof "$property" runtime.hex --lean Proof.lean` with `PCC_PUBLISH_INDEX` set. The new snapshot links the lookup key to the proof CID.
@@ -233,6 +233,6 @@ The [private harness](integration/local.py) starts ordinary Kubo nodes. It share
 
 **PASS (0)** proves the selected property in the installed model. **FAIL (1)** proves its negation. **UNKNOWN (2)** means the check could not establish either result. Missing, invalid or unavailable evidence must never count as approval.
 
-The wallet trusts its installed Lean toolchain, [proof checker](portable/Verify.lean), model and Ethereum RPC endpoint. The checker requires an exact match to the expected property encoding and checks the installed toolchain file and model sources against recorded hashes. The kernel checks the proof against the exact statement the wallet builds from the runtime and policy. No downloaded Lean source runs. Providers can withhold evidence or delay discovery. A block number alone does not establish finality or authenticate chain data.
+The wallet trusts its installed Lean toolchain, [proof checker](../portable/Verify.lean), model and Ethereum RPC endpoint. The checker requires an exact match to the expected property encoding and checks the installed toolchain file and model sources against recorded hashes. The kernel checks the proof against the exact statement the wallet builds from the runtime and policy. No downloaded Lean source runs. Providers can withhold evidence or delay discovery. A block number alone does not establish finality or authenticate chain data.
 
-The [right-to-exit example](EXIT.md#what-counts-as-a-switch-in-this-demo) checks the ability to change a pointer, assumes the user can act as owner, and does not establish how a real wallet routes calls through that pointer.
+The [right-to-exit example](exit.md#what-counts-as-a-switch-in-this-demo) checks the ability to change a pointer, assumes the user can act as owner, and does not establish how a real wallet routes calls through that pointer.

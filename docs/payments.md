@@ -25,10 +25,10 @@ Run `./tools/examples payments` with [Elan](https://lean-lang.org/install/) or L
 
 | Solidity implementation | Wallet decision |
 | --- | --- |
-| [PhoneFirst](demo/src/Policies.sol) checks `phone && laptop` | **PASS** with its bundled certificate |
-| [LaptopFirst](demo/src/LaptopFirst.sol) checks `laptop && phone` | **UNKNOWN** until the developer supplies a certificate |
+| [PhoneFirst](../demo/src/Policies.sol) checks `phone && laptop` | **PASS** with its bundled certificate |
+| [LaptopFirst](../demo/src/LaptopFirst.sol) checks `laptop && phone` | **UNKNOWN** until the developer supplies a certificate |
 | The same LaptopFirst code with its certificate | **PASS** under the same wallet rule |
-| [Backdoor](demo/src/Policies.sol) checks `(phone && laptop) \|\| admin` | **FAIL** because an admin can act alone |
+| [Backdoor](../demo/src/Policies.sol) checks `(phone && laptop) \|\| admin` | **FAIL** because an admin can act alone |
 
 The first two implementations check the approvals in a different order. They compile to different bytecode and give the same answers. You can sign in either order.
 
@@ -40,7 +40,7 @@ The first two implementations check the approvals in a different order. They com
 ./tools/examples property require-both-keys
 ```
 
-This prints the expected answer for all eight combinations of phone, laptop and admin approval. The [wallet theorem](demo/Demo.lean#L104) shows why the same check works for any certified implementation.
+This prints the expected answer for all eight combinations of phone, laptop and admin approval. The [wallet theorem](../demo/Demo.lean#L104) shows why the same check works for any certified implementation.
 
 ## The account developer supplies a certificate
 
@@ -55,7 +55,7 @@ Share `LaptopFirst.pcc`. It contains the format identifier, runtime bytecode and
 
 ## The wallet checks the certificate
 
-The wallet brings its own copy of the deployed code. The [Lean checker](demo/Demo.lean#L131) matches the bytes, replays all eight calls and compares the results with the wallet's rule.
+The wallet brings its own copy of the deployed code. The [Lean checker](../demo/Demo.lean#L131) matches the bytes, replays all eight calls and compares the results with the wallet's rule.
 
 ```sh
 ./tools/examples verify require-both-keys demo/runtime/LaptopFirst.hex LaptopFirst.pcc
@@ -63,4 +63,4 @@ The wallet brings its own copy of the deployed code. The [Lean checker](demo/Dem
 
 Try the same command with `require-phone`. The wallet now expects the phone alone to suffice. LaptopFirst refuses that payment, so the checker shows the exact input where they disagree.
 
-[Lean proofs](demo/Examples.lean) · [Foundry tests](demo/test/Policies.t.sol) · [Separate proof about balance changes](VAULT.md)
+[Lean proofs](../demo/Examples.lean) · [Foundry tests](../demo/test/Policies.t.sol) · [Separate proof about balance changes](../experiments/vault/README.md)

@@ -1,12 +1,12 @@
 # Who can empty a 30-byte vault?
 
-[More examples](docs/examples.md)
+[More examples](../../docs/examples.md)
 
 **A recovery registry can list your key while the contract still lets someone else withdraw. How can a wallet tell?**
 
 This ERC-8499 experiment uses a 30-byte Ethereum vault. The wallet chooses a precise question about the bytecode. The developer supplies a Lean proof. Anyone can check the proof locally. A registry can help find the account, but it never gets to choose what counts as control.
 
-[Read the question](Challenge.lean#L22) · [Read the proof](Certificate.lean#L68) · [Download the replay ZIP (16 MB)](https://raw.githubusercontent.com/johba37/proof-carrying-contracts/main/sweep-replay.zip)
+[Read the question](Challenge.lean#L22) · [Read the proof](Certificate.lean#L68) · [Download the replay ZIP (16 MB)](https://raw.githubusercontent.com/johba37/proof-carrying-contracts/main/experiments/vault/sweep-replay.zip)
 
 ## Who can withdraw?
 
@@ -21,7 +21,7 @@ The proof quantifies over callers and balances. A recovering wallet still has to
 
 ## Replay without building the project
 
-On Linux with Lean 4.36.0, Lake and bubblewrap (`bwrap` on PATH), download the ZIP above or use the copy in the repository. The archive contains both exports and their definitions. Replay works offline once the toolchain is installed.
+Run the commands below from `experiments/vault/`. On Linux with Lean 4.36.0, Lake and bubblewrap (`bwrap` on PATH), download the ZIP above or use the copy in the repository. The archive contains both exports and their definitions. Replay works offline once the toolchain is installed.
 
 ```sh
 unzip sweep-replay.zip
@@ -38,7 +38,7 @@ The ZIP is a self-contained demonstration. Its checksums detect corruption. For 
 
 ## Build from source
 
-From the project root on Linux with Git, Elan and bubblewrap (`bwrap` on PATH), run the following commands on a reviewed copy. The initial fetch uses GitHub. All ten dependency revisions are locked in [lake-manifest.json](lake-manifest.json).
+From `experiments/vault/` on Linux with Git, Elan and bubblewrap (`bwrap` on PATH), run the following commands on a reviewed copy. The initial fetch uses GitHub. All ten dependency revisions are locked in [lake-manifest.json](lake-manifest.json).
 
 ```sh
 lake build
@@ -66,7 +66,7 @@ The verifier must fix the question and comparator policy independently of the so
 
 The solution in the ZIP was exported locally with [QED](https://github.com/stubbi/qed). The bundled challenge was reconstructed from the [public question](https://gateway.pinata.cloud/ipfs/bafybeieao5mdg2yw73a77s2jsd3nsymipqbtko3ybkktzzcbpq2oeywqgu/Property.lean). The comparator checks agreement on the selected statements and their definitions. Equivalent exports can differ at the byte level. This example has no hosted QED verdict.
 
-Use the QED sources at commit `3258ea0314c556c3054c4c5a085b7ae2c7da7548`. This check requires Bash, Python 3, Rust and QED's build dependencies. Run from this reviewed project's root after the Lake builds. Keep the tool checkout outside the project.
+Use the QED sources at commit `3258ea0314c556c3054c4c5a085b7ae2c7da7548`. This check requires Bash, Python 3, Rust and QED's build dependencies. Run from `experiments/vault/` after the Lake builds. Keep the tool checkout outside the project.
 
 ```sh
 tools=$(mktemp -d)

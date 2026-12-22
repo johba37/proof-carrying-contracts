@@ -30,4 +30,4 @@ Each file is a compressed proof block. The example uses runtime hex from [demo/r
 
 ## Reproduce from source
 
-With the [full demo prerequisites](../../IPFS.md#run-the-whole-exchange-locally), run `./tools/examples ipfs --hours 48`. It rebuilds the Solidity runtimes and Lean proofs, deploys to Anvil, and uses three independent Kubo nodes. The wallet receives the property CID and deployed addresses and discovers the evidence over IPFS. It also checks a contract with a 48-hour delay and another contract with no proof.
+With the [full demo prerequisites](../../docs/ipfs.md#run-the-whole-exchange-locally), run `./tools/examples ipfs --hours 48`. It rebuilds the Solidity runtimes and Lean proofs, deploys to Anvil, and uses three independent Kubo nodes. The wallet receives the property CID and deployed addresses and discovers the evidence over IPFS. It also checks a contract with a 48-hour delay and another contract with no proof.

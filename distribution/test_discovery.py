@@ -7,8 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import cli
-from distribution import catalog, ipfs
+from distribution import catalog, cli, ipfs
 
 CID = ipfs.cid(b"rule", ipfs.DAG)
 DIGEST = "00" * 32

@@ -1,6 +1,6 @@
 # Keep a property for offline inspection
 
-Use `pcc fetch` to take a copy of one rule with you. To remember just its name and CID in a working directory, use [`pcc add`](../CATALOGS.md#use-a-short-name).
+Use `pcc fetch` to take a copy of one rule with you. To remember just its name and CID in a working directory, use [`pcc add`](catalogs.md#use-a-short-name).
 
 With a running IPFS node and access to Winterlock's catalog, run these commands in a directory you can write to.
 
@@ -47,7 +47,7 @@ Use the short name here. The full name `winterlock.app/right-to-exit` asks the d
 
 PCC checks that the expression and model produce the recorded CID, compares the descriptor byte for byte and validates the export against the reviewed model's digest. The checker uses its installed model. It never runs code from the saved directory or trusts the text preview as evidence.
 
-The copy contains the rule. Checking a specific contract also requires its bytecode and proof data, plus access to any required chain observations. See the [right-to-exit walkthrough](../EXIT.md) for what the rule covers and the [offline quickstart](../examples/quickstart/) for an example with supplied proofs.
+The copy contains the rule. Checking a specific contract also requires its bytecode and proof data, plus access to any required chain observations. See the [right-to-exit walkthrough](exit.md) for what the rule covers and the [offline quickstart](../examples/quickstart/) for an example with supplied proofs.
 
 ## Export a single file
 

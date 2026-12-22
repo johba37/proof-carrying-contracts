@@ -13,7 +13,7 @@ flowchart LR
 
 ## Winterlock snapshot
 
-Run `pcc list winterlock.app` to see the current catalog. To check the [three published properties](examples/winterlock.toml) at a fixed version, use this value of `catalog` in place of `winterlock.app`.
+Run `pcc list winterlock.app` to see the current catalog. To check the [three published properties](../examples/winterlock.toml) at a fixed version, use this value of `catalog` in place of `winterlock.app`.
 
 ```sh
 catalog=bafkreifpo3nhnatix5tr2fu377wr3qdxdg7hx7xvtjnevkisxb6vo5nodu
@@ -28,7 +28,7 @@ With Kubo running, this command reproduces the snapshot and prints the DNSLink r
 
 The remaining examples use placeholder domains. Try the [private integration test](#run-it-locally) without owning a domain.
 
-To define a property from a local Lean file, start with [Authoring](AUTHORING.md). The example below assembles an existing property into a catalog.
+To define a property from a local Lean file, start with [Authoring](authoring.md). The example below assembles an existing property into a catalog.
 
 ## Publish from a shared node
 
@@ -55,7 +55,7 @@ The records point directly to the IPFS catalog. No web server is required. Keep 
 
 ## Use a short name
 
-Use the full name printed by `pcc list winterlock.app` from any directory. To [save the property](docs/saving.md) for offline inspection, run `pcc fetch winterlock.app/right-to-exit`. This creates a new directory. Inside it, use `pcc show right-to-exit`.
+Use the full name printed by `pcc list winterlock.app` from any directory. To [save the property](saving.md) for offline inspection, run `pcc fetch winterlock.app/right-to-exit`. This creates a new directory. Inside it, use `pcc show right-to-exit`.
 
 To use a short name, save the property CID in the current directory’s `pcc.toml`. This keeps the same rule even if the publisher changes the catalog.
 
@@ -75,7 +75,7 @@ With a running Kubo node, use a domain that has installed a record.
 ./pcc fetch --definitions example.org/account-exit > exit.ndjson
 ```
 
-Review the time limit, property CID and [definitions](IPFS.md#retrieve-the-mathematical-definitions). Save the reviewed CID in `pcc.toml` in your current directory. The optional `--expect` check stops the edit if the publisher has switched the rule since you inspected it.
+Review the time limit, property CID and [definitions](ipfs.md#retrieve-the-mathematical-definitions). Save the reviewed CID in `pcc.toml` in your current directory. The optional `--expect` check stops the edit if the publisher has switched the rule since you inspected it.
 
 ```sh
 ./pcc add example.org/account-exit --expect "$exit48"
@@ -104,19 +104,19 @@ export PCC_INDEXES="$index"
 ./pcc check example.org "$address"               # all current entries
 ```
 
-A whole-catalog check reads deployed code once and uses the same block hash for every storage read. Supply the [wallet inputs](AUTHORING.md#add-deployment-or-wallet-inputs) needed by any rule using repeated `--input NAME=VALUE` flags. It treats all entries as required and checks repeated CIDs once. Exit status is 1 if any property is refuted, 2 if any result remains unknown and none is refuted, or 0 if all pass. For a catalog offering alternative rules, select the desired entry directly. Use `<snapshot>/account-exit` to select from a particular catalog revision.
+A whole-catalog check reads deployed code once and uses the same block hash for every storage read. Supply the [wallet inputs](authoring.md#add-deployment-or-wallet-inputs) needed by any rule using repeated `--input NAME=VALUE` flags. It treats all entries as required and checks repeated CIDs once. Exit status is 1 if any property is refuted, 2 if any result remains unknown and none is refuted, or 0 if all pass. For a catalog offering alternative rules, select the desired entry directly. Use `<snapshot>/account-exit` to select from a particular catalog revision.
 
 ## Format and trust
 
 - A catalog is a raw IPFS block containing a nonempty JSON object mapping names to DAG-CBOR property CIDs. Its canonical encoding must fit in 32 KiB. Names start with a lowercase ASCII letter, use lowercase letters, digits and single internal hyphens, and have at most 63 characters. Sort keys in ASCII order and omit whitespace. Use `./pcc list example.org --json` for scripting or `./pcc fetch --raw "$snapshot" > catalog.json` for the exact bytes.
-- The local file for saved choices uses Python 3.11+ TOML and allows 256 KiB including comments and tracking metadata. Use a separate directory for an author project. Each value in `[properties]` is a CID string or a tracked entry like `account-exit = { cid = "<CID>", source = "example.org" }`. Only the names and CIDs are published. Publication and adoption currently support the installed [Lean bytecode model](ASSUMPTIONS.md).
+- The local file for saved choices uses Python 3.11+ TOML and allows 256 KiB including comments and tracking metadata. Use a separate directory for an author project. Each value in `[properties]` is a CID string or a tracked entry like `account-exit = { cid = "<CID>", source = "example.org" }`. Only the names and CIDs are published. Publication and adoption currently support the installed [Lean bytecode model](assumptions.md).
 - DNS uses BIND [delv](https://bind9.readthedocs.io/en/latest/manpages.html#delv-dns-lookup-and-validation-utility) with one direct TXT DNSLink. Unsigned records are available for `list`, `show` and `fetch` with a warning. Checking, publishing proofs by name and tracking require DNSSEC. If the local stub strips DNSSEC data, set `PCC_DNS_SERVER` to the IP of a recursive resolver that returns it. A failed validation stops resolution.
 - ENS uses Foundry `cast` and the [Universal Resolver](https://docs.ens.domains/resolvers/universal/) through a trusted Ethereum mainnet `ENS_RPC_URL`, defaulting to `ETH_RPC_URL`. This client handles onchain responses for lowercase ASCII names. It does not follow offchain gateway requests.
 - A domain can change the catalog. For wallet releases use reviewed local pins or a known snapshot. A name alone gives no proof of compliance. The verifier still checks the exact property and runtime using Lean.
 
 ## Run it locally
 
-Use the [IPFS demo prerequisites](IPFS.md#run-the-whole-exchange-locally) and Python 3.11+. The private flow uses fixture DNS responses, three real isolated Kubo nodes, Anvil and Lean. The unit tests use controlled ENS responses and the actual Foundry ABI codec.
+Use the [IPFS demo prerequisites](ipfs.md#run-the-whole-exchange-locally) and Python 3.11+. The private flow uses fixture DNS responses, three real isolated Kubo nodes, Anvil and Lean. The unit tests use controlled ENS responses and the actual Foundry ABI codec.
 
 ```sh
 python3 -B -m unittest discover -s distribution

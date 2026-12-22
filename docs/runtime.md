@@ -41,7 +41,7 @@ These synthetic inputs illustrate the decision. For actual recovery, [wallet.py]
 
 ## Prepare a rule in your own build
 
-Use a built or fetched property, the deployed runtime hex and a standalone proof. Omit `--proof` to search the configured [proof indexes](../IPFS.md#proof-indexes).
+Use a built or fetched property, the deployed runtime hex and a standalone proof. Omit `--proof` to search the configured [proof indexes](ipfs.md#proof-indexes).
 
 ```sh
 pin=$(pcc prepare sole-signer account.hex --proof account.pcc --out guard.json)

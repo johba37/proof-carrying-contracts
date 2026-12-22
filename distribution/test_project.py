@@ -8,8 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import cli
-from distribution import project, property_dag, catalog, ipfs
+from distribution import catalog, cli, ipfs, project, property_dag
 
 TERM = b"predicate-v1\nc Demo.Code\nc True\nl 0 1\n"
 

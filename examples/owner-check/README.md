@@ -2,7 +2,7 @@
 
 This example checks two conditions. The deployed code must be shorter than 512 bytes and storage slot 0 must match the wallet's expected owner. It assumes the storage layout. A matching word alone cannot establish who can spend.
 
-Run the [private demo](../../integration/inputs_flow.py) from the repository root with [Lean, Foundry and Kubo](../../IPFS.md#run-the-whole-exchange-locally).
+Run the [private demo](../../integration/inputs_flow.py) from the repository root with [Lean, Foundry and Kubo](../../docs/ipfs.md#run-the-whole-exchange-locally).
 
 ```sh
 ./tools/examples inputs
@@ -51,7 +51,7 @@ The author and developer can publish before knowing the owner. The wallet checks
 
 ## Try each role separately
 
-Run the following commands on the respective machines with [Kubo running](../../CATALOGS.md#publish-from-a-shared-node). The developer needs the property CID and its own compiled runtime. The wallet needs the property CID, a deployed address, a trusted RPC and the expected owner.
+Run the following commands on the respective machines with [Kubo running](../../docs/catalogs.md#publish-from-a-shared-node). The developer needs the property CID and its own compiled runtime. The wallet needs the property CID, a deployed address, a trusted RPC and the expected owner.
 
 ```sh
 # Author, in this directory

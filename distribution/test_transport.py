@@ -11,8 +11,7 @@ import unittest
 from unittest.mock import patch
 import zlib
 
-import cli
-from distribution import composition, ethereum, identity, property_dag as dag, ipfs, models, verifier
+from distribution import cli, composition, ethereum, identity, ipfs, models, property_dag as dag, verifier
 from integration.install_wallet import install
 from integration.local import node, run, swarm
 
@@ -148,10 +147,10 @@ class Transport(unittest.TestCase):
             with self.assertRaises((ValueError, zlib.error)):
                 composition.unpack(encoded)
 
-    @patch("cli.property_dag.fetch", return_value=TERM)
-    @patch("cli.subject", return_value=ethereum.Snapshot(b"x"))
-    @patch("cli.ipfs.discover", return_value=["truncated", "invalid", "valid"])
-    @patch("cli.ipfs.get", side_effect=[b"x", zlib.compress(b"bad"), zlib.compress(b"ok")])
+    @patch("distribution.cli.property_dag.fetch", return_value=TERM)
+    @patch("distribution.cli.subject", return_value=ethereum.Snapshot(b"x"))
+    @patch("distribution.cli.ipfs.discover", return_value=["truncated", "invalid", "valid"])
+    @patch("distribution.cli.ipfs.get", side_effect=[b"x", zlib.compress(b"bad"), zlib.compress(b"ok")])
     @patch("distribution.verifier.verify", side_effect=[(2,), (0,)])
     def test_skip_corrupt_candidates(self, checker, *_):
         with patch("builtins.print"):

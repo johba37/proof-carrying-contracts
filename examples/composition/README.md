@@ -2,7 +2,7 @@
 
 Alice's proxy holds ETH. Its storage contains the owner's address in slot 0 and the address of the program to run in slot 1. The wallet wants to know whether the recorded owner is Alice and whether a call by anyone else can attempt to pay that caller.
 
-Run from the [PCC checkout](../../README.md) with the [local demo tools](../../IPFS.md#run-the-whole-exchange-locally).
+Run from the [PCC checkout](../../README.md) with the [local demo tools](../../docs/ipfs.md#run-the-whole-exchange-locally).
 
 ```sh
 ./tools/examples composition
@@ -54,7 +54,7 @@ Anvil changes the implementation slot directly for the test. The tiny proxy has 
 
 ## How to publish and check
 
-The demo performs these operations on separate nodes. Each publisher sets `PCC_PUBLISH_INDEX` to their [index name](../../IPFS.md#proof-indexes). The wallet sets `PCC_INDEXES` to the comma-separated list of those names. The shell variables below stand for the CIDs and runtimes from that run.
+The demo performs these operations on separate nodes. Each publisher sets `PCC_PUBLISH_INDEX` to their [index name](../../docs/ipfs.md#proof-indexes). The wallet sets `PCC_INDEXES` to the comma-separated list of those names. The shell variables below stand for the CIDs and runtimes from that run.
 
 ```sh
 # Property author, from this example directory with pcc on PATH

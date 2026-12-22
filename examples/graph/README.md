@@ -2,7 +2,7 @@
 
 An account lists two candidate payment handlers. The wallet requires both to attempt zero payment to outsiders. It also requires the first to attempt the full balance for the owner.
 
-Run from the [checkout](../../README.md) with the [local demo tools](../../IPFS.md#run-the-whole-exchange-locally).
+Run from the [checkout](../../README.md) with the [local demo tools](../../docs/ipfs.md#run-the-whole-exchange-locally).
 
 ```sh
 ./tools/examples graph
@@ -24,11 +24,11 @@ The [wallet property](Candidates.lean) fixes the [observations](pcc.toml). Slot 
 pcc check "$candidates" "$account" --input owner="$alice"
 ```
 
-The demo checks the six proof CIDs against the online result, then passes the same claims and observations to a fresh [offline verifier](../../IPFS.md#verify-offline). This second process has no access to the wallet’s resolver, CLI or RPC adapter.
+The demo checks the six proof CIDs against the online result, then passes the same claims and observations to a fresh [offline verifier](../../docs/ipfs.md#verify-offline). This second process has no access to the wallet’s resolver, CLI or RPC adapter.
 
 ## What the proof authors publish
 
-The examples use the [Guarded](../composition/Guarded.lean) property and [A](../composition/A.lean) and [B](../composition/B.lean) proofs from the proxy example. Each publisher sets `PCC_PUBLISH_INDEX` to their [index name](../../IPFS.md#proof-indexes). The wallet includes all those names in `PCC_INDEXES`. Each shell variable below stands for a published property CID. The hex files contain the deployed runtime bytes.
+The examples use the [Guarded](../composition/Guarded.lean) property and [A](../composition/A.lean) and [B](../composition/B.lean) proofs from the proxy example. Each publisher sets `PCC_PUBLISH_INDEX` to their [index name](../../docs/ipfs.md#proof-indexes). The wallet includes all those names in `PCC_INDEXES`. Each shell variable below stands for a published property CID. The hex files contain the deployed runtime bytes.
 
 ```sh
 pcc publish proof "$guarded" A.hex --lean ../composition/A.lean

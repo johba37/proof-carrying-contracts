@@ -11,7 +11,8 @@ VERIFIER = (
     "portable/ExitModel.lean", "portable/PccCodec.lean", "portable/Predicate.lean", "portable/pcc", "portable/Verify.lean",
 )
 FILES = VERIFIER + (
-    "pcc", "cli.py", "distribution/commands.py", "distribution/ipfs.py", "distribution/domains.py", "distribution/catalog.py",
+    "pcc", "distribution/cli.py", "distribution/commands.py", "distribution/ipfs.py",
+    "distribution/domains.py", "distribution/catalog.py",
     "distribution/project.py", "distribution/ethereum.py", "distribution/property_dag.py",
     "distribution/resolver.py", "distribution/lean_env.py", "distribution/bundle.py",
     "distribution/display.py", "distribution/proving.py", "distribution/library.py",

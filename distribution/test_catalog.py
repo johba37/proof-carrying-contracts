@@ -8,8 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch, Mock
 
-import cli
-from distribution import ethereum, catalog, domains, property_dag, ipfs
+from distribution import catalog, cli, domains, ethereum, ipfs, property_dag
 from integration.local import PATH
 
 TERM = b"predicate-v1\nc Demo.Code\nc True\nl 0 1\n"

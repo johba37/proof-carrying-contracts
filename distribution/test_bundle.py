@@ -9,8 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import cli
-from distribution import bundle, catalog, identity, ipfs, models, property_dag
+from distribution import bundle, catalog, cli, identity, ipfs, models, property_dag
 from integration import install_wallet
 
 TERM = b"predicate-v1\nc Demo.Code\nc True\nl 0 1\n"

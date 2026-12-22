@@ -13,7 +13,7 @@ For a separate rule covering a single recovered signer, [try the CREATE2 exercis
 
 ## Check the runtime bytes
 
-From the repository root, use a Kubo node with access to the [published property and proofs](../../IPFS.md). The wallet needs the property CID and its own copy of the runtime bytes.
+From the repository root, use a Kubo node with access to the [published property and proofs](../../docs/ipfs.md). The wallet needs the property CID and its own copy of the runtime bytes.
 
 ```sh
 rule=bafyreid4tb5quskz6k42hsodn6loms2evh6zqxws3uwikwyo34dwthf42e
@@ -33,7 +33,7 @@ rule=$(cd examples/restore && ../../pcc id restore-both-keys)
 echo "$rule"
 ```
 
-Use a running Kubo node and share the [index name](../../IPFS.md#proof-indexes) with readers via `PCC_INDEXES`. These commands publish to the configured IPFS network.
+Use a running Kubo node and share the [index name](../../docs/ipfs.md#proof-indexes) with readers via `PCC_INDEXES`. These commands publish to the configured IPFS network.
 
 ```sh
 # Wallet rule author
