@@ -2,7 +2,7 @@
 
 A directory returns three addresses for the signer you recovered from a test mnemonic. Your signature works on all three. **Can another signer authorize an ETH transfer alone?**
 
-From the repository root, after [installing PCC](../../README.md#get-started), install [Kubo](https://docs.ipfs.tech/install/command-line/), [Anvil](https://getfoundry.sh/) and [uv](https://docs.astral.sh/uv/). Run
+From the repository root, after [installing PCC](../../docs/install.md), install [Kubo](https://docs.ipfs.tech/install/command-line/), [Anvil](https://getfoundry.sh/) and [uv](https://docs.astral.sh/uv/). Run
 
 ```sh
 ./tools/examples recovery

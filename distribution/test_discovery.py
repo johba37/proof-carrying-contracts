@@ -3,7 +3,6 @@ from contextlib import redirect_stderr
 from io import StringIO
 import os
 from pathlib import Path
-import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -15,70 +14,50 @@ CID = ipfs.cid(b"rule", ipfs.DAG)
 DIGEST = "00" * 32
 
 
-class ProviderBudget(unittest.TestCase):
-    def test_find_and_resolve_have_the_same_limit(self):
-        # A daemon returning extra rows must not increase the resolution budget.
-        peers = [str(i).zfill(32) for i in range(40)]
-        proofs = [ipfs.cid(p.encode()) for p in peers]
-
-        def kubo(command, *args, **kwargs):
-            if command == "routing":
-                return "\n".join(peers)
-            if command == "name":
-                return "/ipfs/" + args[-1]
-            self.assertEqual(command, "resolve")
-            peer = args[0].split("/")[2]
-            return "/ipfs/" + proofs[peers.index(peer)]
-
-        for value, expected in ((None, 4), ("1", 1), ("9", 9), ("32", 32)):
-            env = {} if value is None else {"PCC_MAX_PROVIDERS": value}
-            with self.subTest(value=value), patch.dict(os.environ, env, clear=True), \
-                    patch.object(ipfs, "_text", side_effect=kubo) as run:
-                self.assertEqual(list(ipfs.discover(CID, DIGEST)), proofs[:expected])
-                queries = [c.args[2] for c in run.call_args_list if c.args[0] == "routing"]
-                self.assertEqual(queries, ["-n=1"] + ([f"-n={expected}"] if expected > 1 else []))
-                self.assertEqual(run.call_count, len(queries) + 2 * expected)
-
-    def test_first_candidate_does_not_wait_for_more_peers(self):
-        peer = "a" * 40
+class IndexDiscovery(unittest.TestCase):
+    def test_explicit_snapshots_are_lazy_and_deduplicated(self):
         proof = ipfs.cid(b"proof")
-        with patch.object(ipfs, "_text", side_effect=[peer, "/ipfs/" + peer, "/ipfs/" + proof]) as run:
-            self.assertEqual(next(ipfs.discover(CID, DIGEST)), proof)
-            self.assertEqual(run.call_count, 3)
-            self.assertEqual(run.call_args_list[0].args[2], "-n=1")
+        other = ipfs.cid(b"second", ipfs.DAG)
+        with patch.dict(os.environ, PCC_INDEXES=f"{CID},{CID},{other}"), \
+                patch.object(ipfs, "_text", return_value="/ipfs/" + proof) as run:
+            results = ipfs.discover(CID, DIGEST)
+            self.assertEqual(next(results), proof)
+            self.assertEqual(run.call_count, 1)
+            self.assertEqual(list(results), [])
+            self.assertEqual(run.call_count, 2)
+            for call in run.call_args_list:
+                self.assertEqual(call.args[0], "resolve")
 
-    def test_partial_timeout_only_for_provider_hints(self):
-        result = subprocess.CompletedProcess([], 1, b"partial", b"Error: context deadline exceeded")
-        with patch.object(subprocess, "run", return_value=result):
-            self.assertEqual(ipfs._run("routing", "findprovs"), b"partial")
-            for command in (("block", "get"), ("name", "resolve"), ("name", "publish")):
-                with self.assertRaises(ipfs.IpfsError):
-                    ipfs._run(*command)
-            result.stderr = b"Error: invalid CID"
-            with self.assertRaises(ipfs.IpfsError):
-                ipfs._run("routing", "findprovs")
+    def test_ipns_is_one_hop_and_unusable_hints_do_not_mask_good_ones(self):
+        name = "k51" + "a" * 59
+        proof = ipfs.cid(b"proof")
+        for bad in ("/ipns/" + name, "/ipfs/" + CID + "/sub", "/ipfs/" + proof,
+                    "/ipfs/" + CID + "?x", ipfs.IpfsError("timeout")):
+            with patch.dict(os.environ, PCC_INDEXES=f"{name},{CID}"), \
+                    patch.object(ipfs, "_text", side_effect=[bad, "/ipfs/" + proof]) as run:
+                self.assertEqual(list(ipfs.discover(CID, DIGEST)), [proof])
+                self.assertIn("--recursive=false", run.call_args_list[0].args)
+                self.assertEqual(run.call_count, 2)
 
-    def test_invalid_budget_before_network(self):
-        for value in ("", "0", "-1", "3.5", "33", " 4", "9" * 10000):
-            with patch.dict(os.environ, PCC_MAX_PROVIDERS=value), patch.object(ipfs, "_text") as run:
-                with self.assertRaisesRegex(ipfs.IpfsError, "PCC_MAX_PROVIDERS"):
+    def test_any_unixfs_directory_can_be_a_snapshot(self):
+        for root in (ipfs.WINTERLOCK, ipfs.cid(b"directory", ipfs.PB)):
+            with patch.dict(os.environ, PCC_INDEXES=root):
+                self.assertEqual(ipfs.indexes(), (root,))
+
+    def test_invalid_sources_before_network(self):
+        for value in ("", "self", "/ipns/x", CID + "/foo", "example.org", ipfs.cid(b"proof"),
+                      ",".join([CID] * 33)):
+            with patch.dict(os.environ, PCC_INDEXES=value), patch.object(ipfs, "_text") as run:
+                with self.assertRaisesRegex(ipfs.IpfsError, "PCC_INDEXES"):
                     list(ipfs.discover(CID, DIGEST))
                 run.assert_not_called()
 
-
-class PublishRecovery(unittest.TestCase):
-    def test_timeout_remembers_only_our_exact_local_change(self):
-        for observed in ("/ipfs/new", "/ipfs/old", "/ipfs/unrelated"):
-            with self.subTest(observed=observed), tempfile.TemporaryDirectory() as repo, \
-                    patch.dict(os.environ, IPFS_PATH=repo), patch.object(ipfs, "put", return_value="key"), \
-                    patch.object(ipfs, "_text", side_effect=["peer", "/ipfs/old", "new", observed]), \
-                    patch.object(ipfs, "_run", side_effect=[b"", ipfs.IpfsError("timeout")]):
-                state = Path(repo) / "pcc-publisher"
-                state.write_text("peer\n/ipfs/old")
-                with self.assertRaisesRegex(ipfs.IpfsError, "timeout"):
-                    ipfs.announce(CID, DIGEST, ipfs.cid(b"proof"))
-                expected = observed if observed == "/ipfs/new" else "/ipfs/old"
-                self.assertEqual(state.read_text(), "peer\n" + expected)
+    def test_unexpected_index_data_cannot_be_republished(self):
+        name = "k51" + "a" * 59
+        for data in (b"{}", b'{"format":"pcc-index-v1","unexpected":true}', b'[]'):
+            with patch.object(ipfs, "_text", return_value="/ipfs/" + CID), \
+                    patch.object(ipfs, "_run", return_value=data), self.assertRaisesRegex(ipfs.IpfsError, "unrelated"):
+                ipfs._entries(name)
 
 
 class CatalogBudget(unittest.TestCase):

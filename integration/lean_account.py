@@ -92,7 +92,7 @@ def run_flow(source):
         runtime = work / "proxy.hex"
         runtime.write_text(proxy[2:])
         digest = runtime_digest(runtime)
-        with anvil(work) as url, swarm((PUBLISHER, "init", "--local"), publishers=2) as nodes:
+        with anvil(work) as url, swarm(publishers=2) as nodes:
             _, developer, client = nodes
             wallet = install(work / "wallet")
             client["ETH_RPC_URL"] = url

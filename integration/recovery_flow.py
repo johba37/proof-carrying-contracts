@@ -210,7 +210,7 @@ def run_flow(out=None):
         project = Path(tmp)
         build = out.absolute() if out else project / "wallet"
         build.mkdir(mode=0o700)
-        with swarm((PCC, "init", "--local")) as (developer, reader):
+        with swarm() as (developer, reader):
             publish(project, developer)
             installed = prepare_wallet(build, reader)
         # Both IPFS daemons are stopped. No proof, Lean source or user key

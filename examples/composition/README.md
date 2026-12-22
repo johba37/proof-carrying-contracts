@@ -54,7 +54,7 @@ Anvil changes the implementation slot directly for the test. The tiny proxy has 
 
 ## How to publish and check
 
-The demo performs these operations on separate nodes. Each publisher has its own dedicated Kubo repository. The shell variables below stand for the CIDs and runtimes from that run.
+The demo performs these operations on separate nodes. Each publisher sets `PCC_PUBLISH_INDEX` to their [index name](../../IPFS.md#proof-indexes). The wallet sets `PCC_INDEXES` to the comma-separated list of those names. The shell variables below stand for the CIDs and runtimes from that run.
 
 ```sh
 # Property author, from this example directory with pcc on PATH

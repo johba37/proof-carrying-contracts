@@ -6,8 +6,9 @@ import re
 SLUG = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 RAW = "raw"
 DAG = "dag-cbor"
+PB = "dag-pb"
 # CIDv1, content codec, SHA2-256, 32 bytes.
-PREFIX = {RAW: b"\x01\x55\x12\x20", DAG: b"\x01\x71\x12\x20"}
+PREFIX = {RAW: b"\x01\x55\x12\x20", DAG: b"\x01\x71\x12\x20", PB: b"\x01\x70\x12\x20"}
 
 
 def cid(data: bytes, codec=RAW) -> str:

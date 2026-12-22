@@ -59,7 +59,7 @@ Keep one file per property in the project directory. Put any helper definitions 
 
 ## Publish the reviewed build
 
-Start a [dedicated Kubo publisher](CATALOGS.md#publish-from-a-dedicated-pcc-node) with `pcc init --ipfs`. Point `IPFS_PATH` at that running node. In the author project, run
+Use a [running Kubo node](CATALOGS.md#publish-from-a-shared-node). In the author project, run
 
 ```sh
 catalog=$(pcc publish --expect "$reviewed" --domain example.org)
@@ -91,12 +91,14 @@ theorem certificate : Target.property Target.runtime := by
 ```
 
 ```sh
-# Developer, on a dedicated publisher
-pcc publish proof "$catalog/size-limit" runtime.hex --lean Proof.lean
+# Developer
+proof=$(pcc publish proof "$catalog/size-limit" runtime.hex --lean Proof.lean)
 
 # Wallet, with ETH_RPC_URL and a separate Kubo node
-pcc check "$catalog/size-limit" "$address"
+pcc check "$catalog/size-limit" "$address" --proof "$proof"
 ```
+
+To publish many proofs under one stable name, set up a [proof index](IPFS.md#proof-indexes). Readers can then omit `--proof`.
 
 The developer can also prove the negation with `¬ Target.property Target.runtime`. The wallet reconstructs the exact target from the selected predicate and Ethereum bytecode. It kernel-checks the downloaded data without compiling the author's or developer's source. A valid refutation yields FAIL. Unavailable or rejected evidence yields UNKNOWN.
 

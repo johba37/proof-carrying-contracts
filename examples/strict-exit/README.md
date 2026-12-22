@@ -24,4 +24,4 @@ The proof reduces the instructions for arbitrary calls and starting states. It s
 
 From the repository root run `./tools/examples external` for the [private IPFS workflow](../../IPFS.md). The wallet checks the same address twice. It reports `UNKNOWN` before the developer publishes a proof and `PASS` after discovering and verifying it.
 
-With a published catalog and a dedicated developer node, use `../../pcc publish proof "$catalog/right-to-exit" runtime.hex --lean Proof.lean` to discover the property via IPFS and publish the proof.
+With a published catalog and a running Kubo node, use `../../pcc publish proof "$catalog/right-to-exit" runtime.hex --lean Proof.lean` to discover the property via IPFS and publish the proof.

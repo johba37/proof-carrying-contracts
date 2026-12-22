@@ -31,8 +31,6 @@ def check(args):
     missing = [tool for tool in tools if not shutil.which(tool)]
     if missing:
         raise ValueError(f"Missing tools: {', '.join(missing)}")
-    if args.publish:
-        ipfs.require_publisher()
     if online or args.publish:
         subprocess.run(["ipfs", "id", "--format=<id>"], stdout=subprocess.DEVNULL,
                        check=True, timeout=15)

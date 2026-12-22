@@ -1,10 +1,10 @@
 # Check a deployed contract from a property CID and an address
 
-[Back to the demos](README.md) · [Author a property](AUTHORING.md) · [DNS and ENS catalogs](CATALOGS.md) · [The exit rule](EXIT.md)
+[More examples](docs/examples.md) · [Author a property](AUTHORING.md) · [DNS and ENS catalogs](CATALOGS.md) · [The exit rule](EXIT.md)
 
 **Can I switch implementations within 48 hours if the vendor disappears?**
 
-The wallet chooses the rule, reads the deployed runtime from its Ethereum node and checks a proof it discovers over IPFS. It needs no proof CID or Solidity source from the developer.
+The wallet chooses the rule, reads the deployed runtime from its Ethereum node and checks a proof it discovers over IPFS. It needs the address of a proof index once per publisher. The Winterlock examples include that address.
 
 ```sh
 property=bafyreic747h3bqm26rrealdkcn2ioe3bqtqx7cflwf7qxm6qj2sywfv6q4
@@ -16,7 +16,7 @@ This assumes a running Kubo node at `IPFS_PATH`, a trusted RPC at `ETH_RPC_URL` 
 ```mermaid
 flowchart LR
     C["Community"] -->|Rule and model| I["IPFS"]
-    D["Developer"] -->|Proof and IPNS index| I
+    D["Developer"] -->|Proof and index| I
     I -->|Candidate evidence| W["Wallet checks with Lean"]
     E["Ethereum RPC"] -->|Deployed bytes| W
 ```
@@ -84,7 +84,63 @@ A companion app can obtain the runtime independently and supply a hex file, opti
 
 With a property CID these checks need only IPFS and the installed verifier. A result marked `source=runtime` applies to the supplied bytes. The caller must establish which contract or deployment those bytes belong to. A rule using the exit interpreter still assumes its EVM semantics.
 
-Use `--proof CID` for one known proof. The checker fetches the block directly from IPFS and performs the same kernel check. Otherwise it searches up to four providers by default. Set `PCC_MAX_PROVIDERS` to an integer from 1 to 32 to change that budget. More providers may improve availability and increase latency.
+## Proof indexes
+
+A catalog tells you which question to ask. A proof index tells you where to look for an answer. One index can cover many properties and contracts. Anyone can run one. The verifier checks each answer against the selected property and actual bytes.
+
+```mermaid
+flowchart LR
+    A["Property CID + runtime digest"] --> K["Lookup key"]
+    N["Optional publisher IPNS name"] --> I["Index snapshot CID"]
+    K --> I
+    I --> P["Proof CID"]
+    P --> V["Local Lean verifier"]
+```
+
+**Share one proof.** Run `pcc publish proof "$property" runtime.hex --lean Proof.lean` against any running Kubo node. The proof CID goes to stdout. Pass it to `pcc check` with `--proof CID` to skip the top-level lookup. By default PCC also pins a one-entry index and prints its snapshot CID on stderr. No signing key is needed.
+
+**Publish a collection.** Create a secondary [IPNS name](https://docs.ipfs.tech/concepts/ipns/) once. Keep the printed name for future updates and share it with readers. The Kubo node holds the signing key. Keep that key on a node you control if you need exclusive control of updates.
+
+```sh
+# Publisher, once
+index=$(pcc init --index)
+echo "$index"
+
+# Publisher, for each release
+export PCC_PUBLISH_INDEX="$index"
+pcc publish proof "$property" runtime.hex --lean Proof.lean
+
+# Reader, using the public name or a fixed snapshot CID
+export PCC_INDEXES="$index"
+pcc check "$property" --runtime runtime.hex
+```
+
+Setting `PCC_INDEXES` replaces the default [Winterlock snapshot](#mirror-the-winterlock-examples). Supply up to 32 sources separated by commas, for example `PCC_INDEXES="$alice,$bob"`. This includes the indexes for any premises of a linked proof. A new publisher must share their index or proof CID. Pinning a proof alone does not advertise it to all readers. A check with no verified answer returns UNKNOWN.
+
+**Mirror a release.** Run `ipfs pin add "$snapshot"` on any node with the index snapshot CID from stderr. This retains the proofs through IPLD links. Pin the property roots separately. A fixed snapshot survives a publisher going offline as long as a mirror serves it. Following future updates requires the publisher to maintain the IPNS record.
+
+### Mirror the Winterlock examples
+
+These are the existing public catalog, three property graphs and five-proof directory. Run from the repository root with the intended mirror's Kubo configuration.
+
+```sh
+catalog=bafkreifpo3nhnatix5tr2fu377wr3qdxdg7hx7xvtjnevkisxb6vo5nodu
+index=bafybeifo44wje3g36midckboudqoqcqr344pfo7xgxolvollwty7fwhukq
+ipfs pin add "$catalog" "$index"
+pcc list "$catalog" | while read -r label property; do
+    ipfs pin add "$property"
+done
+
+# Separate lifecycle property and evidence
+ipfs pin add bafyreift4fcqmmqzqse44ajfz3c7tzvxnnysfure6c3bjbyzmhnpnigzpm
+ipfs pin add bafkreidsex5kzvosulnyd37dhj7ecaz523dtc34sgr5tb6fx2h3hik55se
+```
+
+### Index format
+
+The lookup key is the raw CIDv1 of `b"pcc\0"` followed by the ASCII property CID and the 32-byte SHA-256 digest of the runtime. An index is a DAG-CBOR map with `format` set to `pcc-index-v1` and up to 8,192 lookup keys pointing directly to raw proof CIDs. For a lookup the reader resolves `/ipfs/<snapshot>/<key>`. This path also works with a UnixFS directory like the Winterlock snapshot.
+
+Each update pins a new snapshot, replacing the mapping for that claim while preserving other entries. Prior snapshots remain pinned. Use one writer per name. Concurrent CLI processes sharing the same user state directory serialize updates. PCC only updates secondary keys it created, leaving the node's default IPNS name and mutable filesystem alone. Multiple publishers can share one Kubo daemon. Access to the daemon is privileged.
 
 ## Retrieve the mathematical definitions
 
@@ -137,7 +193,7 @@ The test starts a fresh Anvil chain and three temporary Kubo nodes with separate
 | VendorVeto | FAIL | FAIL | 30,986 → 11,712 |
 | Simple, an unrelated contract | UNKNOWN | UNKNOWN | — |
 
-These measurements exclude discovery and network overhead. In the 48-hour run the developer fetched 293 bytes for the property. The fresh wallet received 59,318 bytes over Bitswap for all four checks.
+These measurements exclude discovery and network overhead. In the 48-hour run the developer fetched 293 bytes for the property. The fresh wallet received 59,370 bytes over Bitswap for all four checks.
 
 The test also checks that ImmediateExit returns UNKNOWN before publication. It prints addresses, runtime hashes and Bitswap payload sizes, then removes the temporary chain and nodes.
 
@@ -157,7 +213,7 @@ python3 integration/install_wallet.py "$wallet"
 
 [StrictExit](examples/strict-exit/) accepts only a packed 20-byte replacement address. The same wallet checks the deployed controller before and after the developer publishes a proof. Its result changes from `UNKNOWN` to `PASS` without installing any new code.
 
-The developer uses the following command on a dedicated publisher node with the published property CID and compiled runtime. The [example proof](examples/strict-exit/Proof.lean) imports the generated target and proves `Target.property Target.runtime`.
+The developer uses the following command on a running Kubo node with the published property CID and compiled runtime. The [example proof](examples/strict-exit/Proof.lean) imports the generated target and proves `Target.property Target.runtime`.
 
 ```sh
 ./pcc publish proof "$property" runtime.hex --lean Proof.lean
@@ -167,11 +223,11 @@ Pass only trusted local source to `--lean`. The developer compiles it locally. T
 
 ## What each participant does
 
-These are the commands the test coordinates on separate nodes. Each publisher starts with a new dedicated `IPFS_PATH` initialized with `./pcc init --ipfs --local`. The [harness](integration/local.py) sets up the private network before starting their daemons. Publishing updates the developer node's IPNS name, so keep its repository dedicated to this demo.
+The [private harness](integration/local.py) starts ordinary Kubo nodes. It shares the public index names before any proof exists. Each participant uses its own blockstore.
 
-1. The community runs `pcc build` and `pcc publish --expect "$reviewed"` in its project. A catalog lists the property CIDs. For a single property, `pcc publish property right-to-exit` pins the same graph without the catalog.
-2. The developer runs `pcc publish proof "$property" runtime.hex --lean Proof.lean`. The publisher announces a lookup key derived from the property CID and SHA-256 of the runtime bytes. Its IPNS directory maps that key to the compressed proof CID.
-3. The wallet selects the property CID, for example from a reviewed catalog. The [check command](cli.py) looks up providers, resolves their directories and verifies candidate proofs against the bytes and any required storage words read at the selected block hash.
+1. The community runs `pcc build` and `pcc publish --expect "$reviewed"` in its project. A catalog lists the property CIDs.
+2. The developer runs `pcc publish proof "$property" runtime.hex --lean Proof.lean` with `PCC_PUBLISH_INDEX` set. The new snapshot links the lookup key to the proof CID.
+3. The wallet selects the property, reads the deployed runtime, searches its configured indexes and verifies the returned evidence locally.
 
 ## What the result means
 

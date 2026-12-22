@@ -71,7 +71,7 @@ def run_flow():
         # Recheck independently acquired code without RPC or provider discovery.
         supplied = Path(lab.client["HOME"]) / "account.hex"
         supplied.write_text(rpc(lab.url, "eth_getCode", addr, block))
-        direct = dict(lab.client, PCC_MAX_PROVIDERS="disabled")
+        direct = dict(lab.client, PCC_INDEXES="disabled")
         del direct["ETH_RPC_URL"]
         explicit = ("check", prop, "--runtime", supplied, "--proof", proof)
         result = pcc(direct, lab.reader, *explicit)

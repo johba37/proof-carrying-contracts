@@ -68,7 +68,7 @@ class ReplayBoundary(unittest.TestCase):
             blocks[key] = data
             return key
 
-        with patch("exchange.ipfs.require_publisher"), patch("exchange.ipfs.put", store), patch("builtins.print"):
+        with patch("exchange.ipfs.put", store), patch("builtins.print"):
             publish(files)
         self.assertEqual(set(blocks.values()), {manifest, rule, proof, root})
         with patch("exchange.PROPERTY", content.cid(root, content.DAG)), patch(

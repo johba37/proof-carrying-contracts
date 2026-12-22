@@ -28,7 +28,7 @@ The demo checks the six proof CIDs against the online result, then passes the sa
 
 ## What the proof authors publish
 
-The examples use the [Guarded](../composition/Guarded.lean) property and [A](../composition/A.lean) and [B](../composition/B.lean) proofs from the proxy example. Each shell variable below stands for a published property CID. The hex files contain the deployed runtime bytes.
+The examples use the [Guarded](../composition/Guarded.lean) property and [A](../composition/A.lean) and [B](../composition/B.lean) proofs from the proxy example. Each publisher sets `PCC_PUBLISH_INDEX` to their [index name](../../IPFS.md#proof-indexes). The wallet includes all those names in `PCC_INDEXES`. Each shell variable below stands for a published property CID. The hex files contain the deployed runtime bytes.
 
 ```sh
 pcc publish proof "$guarded" A.hex --lean ../composition/A.lean

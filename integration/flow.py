@@ -100,7 +100,7 @@ def scenario(wallet_dir=None):
         work = Path(directory)
         wallet = wallet_dir.absolute() if wallet_dir else install(work / "wallet")
         validate(wallet)
-        with chain() as deployment, swarm((PUBLISHER, "init", "--local"), publishers=2) as nodes:
+        with chain() as deployment, swarm(publishers=2) as nodes:
             lab = Scenario(work, wallet / "pcc", *deployment, *nodes)
             lab.client["ETH_RPC_URL"] = lab.url
             yield lab

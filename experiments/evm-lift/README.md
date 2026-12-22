@@ -102,6 +102,6 @@ The producer [exports Lean terms](Verifier/Pack.lean) over the [model](Model.lea
 | Property | `bafyreift4fcqmmqzqse44ajfz3c7tzvxnnysfure6c3bjbyzmhnpnigzpm` |
 | Proof | `bafkreidsex5kzvosulnyd37dhj7ecaz523dtc34sgr5tb6fx2h3hik55se` |
 
-Only `--build --publish` pins these four blocks on a dedicated PCC publisher. It leaves the prepared file, test credentials and chain data local. The verifier uses the local model and never executes source supplied through IPFS.
+Only `--build --publish` pins these four blocks on the configured Kubo node. It leaves the prepared file, test credentials and chain data local. The verifier uses the local model and never executes source supplied through IPFS.
 
 This experiment uses Lean 4.35.0 with Blanc and Jaune. Standard PCC preparation uses Lean 4.36.0. Both share the [term and guard codec](../../portable/PccCodec.lean) and [offline evaluator](../../distribution/predicate.py). The EVM proof budget is 512 KiB compressed and 1.5 MiB expanded, with at most 114,688 rows. Run `python3 experiments/evm-lift/test_exchange.py` for the policy and transfer tests.

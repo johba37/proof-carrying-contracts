@@ -13,14 +13,14 @@ flowchart LR
 
 ## Winterlock snapshot
 
-Run `pcc list winterlock.app` to see the current catalog. To check the [three published properties](examples/winterlock.toml) at a fixed version, use this value of `catalog` in the [README examples](README.md).
+Run `pcc list winterlock.app` to see the current catalog. To check the [three published properties](examples/winterlock.toml) at a fixed version, use this value of `catalog` in place of `winterlock.app`.
 
 ```sh
 catalog=bafkreifpo3nhnatix5tr2fu377wr3qdxdg7hx7xvtjnevkisxb6vo5nodu
 pcc list "$catalog"
 ```
 
-On a dedicated publisher, this command reproduces the snapshot and prints the DNSLink record.
+With Kubo running, this command reproduces the snapshot and prints the DNSLink record.
 
 ```sh
 ./pcc publish catalog examples/winterlock.toml --domain winterlock.app
@@ -30,20 +30,13 @@ The remaining examples use placeholder domains. Try the [private integration tes
 
 To define a property from a local Lean file, start with [Authoring](AUTHORING.md). The example below assembles an existing property into a catalog.
 
-## Publish from a dedicated PCC node
+## Publish from a shared node
 
-From the project root, choose a new directory for the publisher. Keep this terminal running.
+Use an existing Kubo daemon or run `ipfs init` once and start `ipfs daemon`. Set `IPFS_PATH` only if you use a nondefault repository. Publishing properties and catalogs needs no IPNS key.
 
-```sh
-export IPFS_PATH="$HOME/.ipfs-pcc"
-./pcc init --ipfs
-ipfs daemon
-```
-
-In a second terminal, set the same `IPFS_PATH`. The next example publishes a real property to the configured IPFS network. Choose a fresh filename for the catalog.
+From the project root, choose a fresh filename for the catalog. These commands publish to the configured IPFS network.
 
 ```sh
-export IPFS_PATH="$HOME/.ipfs-pcc"
 (cd examples/wallet-rules && ../../pcc build)
 exit48=$(cd examples/wallet-rules && ../../pcc publish property right-to-exit)
 printf '[properties]\naccount-exit = "%s"\n' "$exit48" > wallet.toml
@@ -96,10 +89,14 @@ Updates require the new property CID you reviewed. Run `./pcc update example.org
 ## Use the same proof across catalogs
 
 ```sh
-# Developer
+# Developer, create a proof index once and share its public name
+index=$(./pcc init --index)
+echo "$index"
+export PCC_PUBLISH_INDEX="$index"
 ./pcc publish proof example.org/account-exit runtime.hex --lean Proof.lean
 
 # Wallet, using ETH_RPC_URL for deployed bytecode
+export PCC_INDEXES="$index"
 ./pcc check account-exit "$address"              # one saved property
 ./pcc check --local "$address"                   # all saved properties
 ./pcc check --catalog "$snapshot" "$address"     # one fixed catalog

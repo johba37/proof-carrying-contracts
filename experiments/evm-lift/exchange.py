@@ -42,7 +42,6 @@ def fetch(manifest, proof_cid):
 
 
 def publish(files):
-    ipfs.require_publisher()
     for name in ("model.json", "property.expr", "proof.zlib"):
         print(f"Pinned {name} {ipfs.put(files[name])}", flush=True)
     print(f"Pinned property {ipfs.put(files['property.cbor'], content.DAG)}", flush=True)

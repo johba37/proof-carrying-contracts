@@ -30,7 +30,7 @@ With networking disabled, the author exported the unpublished rule and checked i
 
 The final CLI was `PCC preview f0c7520cddbf`, Lean 4.36.0. Two additional cold visits focused on reading the revised explanation and consuming JSON. The reader described the limit on contract delay and the conditions for updating slot 1, reopened the rule with networking disabled and inspected `Exit.ExitWithin`. The online and offline renderings matched exactly.
 
-The final integration tester parsed one JSON object per check of the [example Safe](../../README.md#3-check-a-deployed-safe-on-ethereum). The documented expectation passed at block `0x19720d8`. Changing the last digit to `b` gave a checked refutation at `0x19720dc`. Omitting the input gave UNKNOWN with a reason, target and property. The three exit codes were 0, 1 and 2.
+The final integration tester parsed one JSON object per check of the [example Safe](../../examples/safe/README.md#check-the-live-account). The documented expectation passed at block `0x19720d8`. Changing the last digit to `b` gave a checked refutation at `0x19720dc`. Omitting the input gave UNKNOWN with a reason, target and property. The three exit codes were 0, 1 and 2.
 
 The four README runtime examples also passed their live catalog checks. The command returned PASS for PhoneFirst and ImmediateExit and FAIL for Backdoor and VendorVeto. The proof CIDs and runtime digests matched across the last two previews.
 

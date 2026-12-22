@@ -1,6 +1,6 @@
 # Prove a rule against your runtime locally
 
-Start with the full [PCC installation](../README.md) and its pinned Lean toolchain. This exercise runs offline and publishes nothing. Only compile Lean sources you trust. Lean can run code while compiling them.
+Start with the full [PCC installation](install.md) and its pinned Lean toolchain. This exercise runs offline and publishes nothing. Only compile Lean sources you trust. Lean can run code while compiling them.
 
 ## Try a one-byte contract
 

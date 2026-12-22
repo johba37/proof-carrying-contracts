@@ -46,7 +46,7 @@ def corrupt_premise(developer, client, rule, original):
 
 def run_flow():
     with tempfile.TemporaryDirectory(prefix="pcc-graph-") as tmp, anvil(Path(tmp)) as url, \
-            swarm((PUBLISHER, "init", "--local"), publishers=5) as nodes:
+            swarm(publishers=5) as nodes:
         community, developer, safety, payments, architect, client = nodes
         wallet = install(Path(tmp) / "wallet")
         client["ETH_RPC_URL"] = url

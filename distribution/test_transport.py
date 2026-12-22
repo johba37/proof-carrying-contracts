@@ -4,6 +4,7 @@ from io import BytesIO
 import json
 from pathlib import Path
 import os
+import secrets
 import subprocess
 import tempfile
 import unittest
@@ -13,7 +14,7 @@ import zlib
 import cli
 from distribution import composition, ethereum, identity, property_dag as dag, ipfs, models, verifier
 from integration.install_wallet import install
-from integration.local import swarm
+from integration.local import node, run, swarm
 
 
 TERM = b"predicate-v1\nc Demo.Code\nc True\nl 0 1\n"
@@ -87,8 +88,7 @@ class Transport(unittest.TestCase):
             ipfs.get(key)
 
     def test_dag_roundtrip(self):
-        setup = (str(cli.ROOT / "pcc"), "init", "--local")
-        with swarm(init=setup) as (publisher, client):
+        with swarm(indexes=False) as (publisher, client):
             with patch.dict(os.environ, publisher, clear=True):
                 dag.publish_definitions(models.INSTALLED)
                 first, second = publish_term(TERM), publish_term(OTHER)
@@ -159,32 +159,61 @@ class Transport(unittest.TestCase):
         checker.assert_called_with("rule", (b"x",), ((),),
                                    (verifier.Claim((0,), TERM, zlib.compress(b"ok")),))
 
-    def test_private_provider(self):
-        with swarm(init=(str(cli.ROOT / "pcc"), "init", "--local")) as (pub, wallet):
+    def test_mirror_serves_snapshot_when_publisher_is_gone(self):
+        network = "/key/swarm/psk/1.0.0/\n/base16/\n" + secrets.token_hex(32) + "\n"
+        prop, digest = ipfs.cid(b"rule", ipfs.DAG), sha256(b"runtime").hexdigest()
+        with node(network) as mirror:
+            endpoint = json.loads(run("ipfs", "id", env=mirror))["Addresses"][0]
+            with node(network) as publisher, patch.dict(os.environ, publisher, clear=True):
+                ipfs._run("swarm", "connect", endpoint)
+                keys = ipfs._run("key", "ls", "-l")
+                proof = ipfs.put(b"proof bytes")
+                root = ipfs.announce(prop, digest, proof)
+                self.assertEqual(keys, ipfs._run("key", "ls", "-l"))
+                run("ipfs", "pin", "add", root, env=mirror)
+            # Only the mirror remains. The fresh reader receives one public CID.
+            with node(network) as reader, patch.dict(os.environ, reader, clear=True):
+                ipfs._run("swarm", "connect", endpoint)
+                os.environ["PCC_INDEXES"] = root
+                self.assertEqual(list(ipfs.discover(prop, digest)), [proof])
+                self.assertEqual(ipfs.get(proof), b"proof bytes")
+
+    def test_two_indexes_leave_shared_node_untouched(self):
+        with swarm(indexes=False) as (pub, wallet):
             digest = sha256(b"runtime").hexdigest()
+            prop = ipfs.cid(b"rule", ipfs.DAG)
             with patch.dict(os.environ, pub, clear=True):
-                with self.assertRaises(FileExistsError):
-                    ipfs.init(local=True)
-                dag.publish_definitions({models.BYTECODE})
-                prop = publish_term(TERM)
                 first, second = ipfs.put(b"a"), ipfs.put(b"b")
-                ipfs.announce(prop, digest, first)
-                ipfs.announce(prop, digest, second)
-            with patch.dict(os.environ, wallet, clear=True):
-                self.assertEqual(list(ipfs.discover(prop, digest)), [second])
-                self.assertEqual(ipfs.get(second), b"b")
-                with self.assertRaises(ipfs.IpfsError):
-                    ipfs.require_publisher()
-            with patch.dict(os.environ, pub, clear=True):
                 ipfs._run("name", "publish", f"/ipfs/{first}")
+                ipfs._run("files", "cp", "/ipfs/" + first, "/pcc")
+                before = ipfs._text("files", "stat", "--hash", "/")
+                owner = ipfs._text("key", "ls", "-l").split()[0]
+                a, b = ipfs.init_index(), ipfs.init_index()
+                os.environ["PCC_PUBLISH_INDEX"] = a
+                old = ipfs.announce(prop, digest, first)
+                ipfs.announce(prop, digest, second)
+                os.environ["PCC_PUBLISH_INDEX"] = b
+                ipfs.announce(prop, digest, first)
+                os.environ["PCC_PUBLISH_INDEX"] = owner
+                with self.assertRaisesRegex(ipfs.IpfsError, "secondary"):
+                    ipfs.announce(prop, digest, second)
+                self.assertEqual(ipfs._text("--offline", "name", "resolve", owner), "/ipfs/" + first)
+                self.assertEqual(ipfs._text("files", "stat", "--hash", "/"), before)
+            with patch.dict(os.environ, wallet, clear=True):
+                os.environ["PCC_INDEXES"] = f"{a},{b}"
+                self.assertEqual(list(ipfs.discover(prop, digest)), [second, first])
+                os.environ["PCC_INDEXES"] = old
+                self.assertEqual(list(ipfs.discover(prop, digest)), [first])
+            with patch.dict(os.environ, pub, clear=True):
+                ipfs._run("name", "publish", "--key=" + a, f"/ipfs/{first}")
+                os.environ["PCC_PUBLISH_INDEX"] = a
                 with self.assertRaisesRegex(ipfs.IpfsError, "unrelated IPNS"):
                     ipfs.announce(prop, digest, second)
 
     def test_untrusted_ipns_proof_is_replayed(self):
         # A real provider supplies the right marker and runtime in the header,
         # but the payload is just a number. Only the chain read is stubbed.
-        setup = (str(cli.ROOT / "pcc"), "init", "--local")
-        with swarm(init=setup, publishers=2) as (community, developer, wallet):
+        with swarm(publishers=2) as (community, developer, wallet):
             with patch.dict(os.environ, community, clear=True):
                 dag.publish_definitions({models.BYTECODE})
                 prop = publish_term(TERM)

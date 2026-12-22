@@ -8,7 +8,7 @@ USAGE_ERROR = 64
 PURPOSE = "Publish security properties and check smart contract bytecode with Lean."
 PROPERTY = "DOMAIN/NAME, CATALOG_CID/NAME, a property CID or a local name"
 EXITS = "PASS 0 means proved. FAIL 1 means refuted. UNKNOWN 2 means no verdict. Usage errors exit 64."
-PUBLISHER = "Requires a running dedicated Kubo node in IPFS_PATH. See pcc help init."
+PUBLISHER = "Use a running Kubo node. Shared nodes work."
 TUTORIAL = """Try a local proof offline
 
 Start in a new directory with the pinned Lean toolchain installed.
@@ -115,8 +115,9 @@ def make_parser():
     kind.add_argument("--predicate", action="store_true", help="Portable expression table")
 
     check = add("check", "Verify a property against contract bytecode",
-                "Check a deployment via ETH_RPC_URL or supply runtime hex. PCC looks for proof "
-                "evidence on IPFS by default. Use a built or fetched rule with local files to "
+                "Check a deployment via ETH_RPC_URL or supply runtime hex. Search the Winterlock "
+                "proof snapshot by default or set PCC_INDEXES to comma-separated index CIDs or IPNS names. "
+                "Use a built or fetched rule with local files to "
                 "check offline. State-dependent rules require a deployment. " + EXITS,
                 "pcc check size-limit --runtime runtime.hex --proof runtime.pcc\n"
                 "pcc check winterlock.app/right-to-exit --runtime wallet.hex --json\n"
@@ -148,7 +149,7 @@ def make_parser():
                "pcc prepare sole-signer account.hex --proof account.pcc --out guard.json")
     prep.add_argument("property", metavar="PROPERTY", help=PROPERTY)
     prep.add_argument("runtime", type=Path, metavar="RUNTIME", help="File containing deployed runtime hex")
-    prep.add_argument("--proof", metavar="CID_OR_FILE", help="Proof CID or file. Default searches IPFS")
+    prep.add_argument("--proof", metavar="CID_OR_FILE", help="Proof CID or file. Default searches proof indexes")
     prep.add_argument("--out", type=Path, required=True, metavar="FILE", help="New predicate file")
 
     evaluate = add("evaluate", "Run a pinned predicate offline without Lean",
@@ -163,13 +164,12 @@ def make_parser():
     evaluate.add_argument("--input", action="append", required=True, metavar="SOURCE=VALUE",
                           help="Repeat for each input in the file, using decimal or hex")
 
-    init = add("init", "Create a local project or a dedicated IPFS node",
-               "In a new directory, create pcc.toml and SizeLimit.lean. Edit the rule, "
-               "then run pcc build. Either IPFS option creates a new Kubo repository "
-               "at IPFS_PATH instead. Start it with ipfs daemon.",
-               "pcc init\n" + 'IPFS_PATH="$HOME/.ipfs-pcc" pcc init --ipfs')
-    init.add_argument("--ipfs", action="store_true", help="Prepare a dedicated publisher")
-    init.add_argument("--local", action="store_true", help="Use the isolated Kubo test profile")
+    init = add("init", "Create a local project or a proof index",
+               "In a new directory, create pcc.toml and SizeLimit.lean. Edit the rule, then run pcc build. "
+               "With --index instead, generate a secondary key on the running Kubo node and publish "
+               "an empty IPNS index. Save its name for future updates and share it with readers.",
+               'pcc init\nindex=$(pcc init --index)\nexport PCC_PUBLISH_INDEX="$index"\nexport PCC_INDEXES="$index"')
+    init.add_argument("--index", action="store_true", help="Create a new IPNS proof index")
 
     add("build", "Compile local rules and compute their CIDs",
         "Read pcc.toml and compile its trusted Lean sources offline. Each exported definition "
@@ -239,9 +239,11 @@ def make_parser():
     cat.add_argument("file", type=Path, nargs="?", default=Path("pcc.toml"), metavar="FILE",
                      help="Catalog TOML (default pcc.toml)")
     cat.add_argument("--domain", dest="catalog_domain", metavar="DOMAIN", help="Print the DNS or ENS record on stderr without setting it")
-    proof = add("publish proof", "Compile and announce proof evidence",
+    proof = add("publish proof", "Compile and index proof evidence",
                 "First publish the rule. Compile trusted Lean source again, check the certificate, pin the proof on IPFS "
-                "and announce it for this property and runtime. Prints the proof CID. " + PUBLISHER,
+                "and print the proof CID. Share the snapshot CID from stderr via PCC_INDEXES. "
+                "To accumulate proofs under a stable name, set PCC_PUBLISH_INDEX to the name "
+                "from pcc init --index. " + PUBLISHER,
                 "pcc publish proof size-limit runtime.hex --lean Proof.lean", parent=kinds)
     proof.add_argument("property", metavar="PROPERTY", help=PROPERTY)
     proof.add_argument("runtime", type=Path, metavar="RUNTIME", help="File containing deployed runtime hex")

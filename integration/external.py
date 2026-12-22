@@ -26,7 +26,8 @@ def prepare(tmp):
 def negative_tests(developer, publisher, prop, runtime):
     def state():
         pins = run("ipfs", "pin", "ls", "--type=recursive", "-q", env=developer)
-        return sorted(pins.splitlines()), (Path(developer["IPFS_PATH"]) / "pcc-publisher").read_bytes()
+        return sorted(pins.splitlines()), run("ipfs", "--offline", "name", "resolve",
+                                              developer["PCC_PUBLISH_INDEX"], env=developer)
 
     original = state()
     for label, declaration in [
@@ -43,7 +44,7 @@ def negative_tests(developer, publisher, prop, runtime):
 
 def exercise(wallet, publisher, project, negatives):
     verifier = wallet / "pcc"
-    with build_and_run(project) as url, swarm((publisher, "init", "--local"), publishers=2) as nodes:
+    with build_and_run(project) as url, swarm(publishers=2) as nodes:
         community, developer, client = nodes
         client["ETH_RPC_URL"] = url
         first = rpc(url, "eth_accounts")[1]

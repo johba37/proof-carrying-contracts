@@ -1,12 +1,13 @@
-"""Bounded raw and DAG-CBOR blocks and provider discovery via Kubo."""
+"""Bounded raw and DAG-CBOR blocks and proof indexes via Kubo."""
 from pathlib import Path
 import fcntl
+import json
 import os
 import re
+import secrets
 import subprocess
-import time
 
-from .content import DAG, RAW, cid, valid
+from .content import DAG, PB, RAW, cid, valid
 
 
 class IpfsError(ValueError):
@@ -16,7 +17,7 @@ class IpfsError(ValueError):
 MAX_BLOCK = 1 << 20
 
 
-def _run(*args, data=b"", timeout=12, missing_ok=False):
+def _run(*args, data=b"", timeout=12):
     try:
         proc = subprocess.run(["ipfs", f"--timeout={timeout}s", *args], input=data,
                               capture_output=True, timeout=timeout + 2)
@@ -27,14 +28,7 @@ def _run(*args, data=b"", timeout=12, missing_ok=False):
     if proc.returncode:
         if b"no IPFS repo found" in proc.stderr:
             raise IpfsError("Set IPFS_PATH to a running Kubo repository. For a new reader, "
-                            "run ipfs init and then ipfs daemon. See pcc help init for publishing.")
-        # A DHT lookup can find a provider and then time out waiting for more.
-        # Only these untrusted candidate names may survive a partial command.
-        if (args[:2] == ("routing", "findprovs") and proc.stdout.strip()
-                and (b"context deadline exceeded" in proc.stderr or b"timed out" in proc.stderr)):
-            return proc.stdout
-        if missing_ok and proc.stderr.strip() == b"Error: could not resolve name":
-            return b""
+                            "run ipfs init and then ipfs daemon.")
         raise IpfsError(proc.stderr.decode(errors="replace").strip()[:300] or "Kubo failed")
     return proc.stdout
 
@@ -63,102 +57,114 @@ def get(key: str, limit: int = MAX_BLOCK) -> bytes:
     return data
 
 
-def _repo() -> Path:
-    if not os.environ.get("IPFS_PATH"):
-        raise IpfsError("Set IPFS_PATH to a dedicated PCC publisher repository")
-    return Path(os.environ["IPFS_PATH"])
-
-
-def init(local=False):
-    repo = _repo()
-    repo.mkdir(mode=0o700, parents=True, exist_ok=False)
-    _run("init", *(["--profile=test"] if local else []))
-    (repo / "pcc-publisher").write_text(_text("config", "Identity.PeerID"))
-
-
 def marker(property_cid: str, runtime_sha256: str) -> bytes:
     if not valid(property_cid, DAG) or not re.fullmatch("[0-9a-f]{64}", runtime_sha256):
         raise IpfsError("Invalid discovery key")
     return b"pcc\0" + property_cid.encode() + bytes.fromhex(runtime_sha256)
 
 
-def require_publisher():
-    if not (_repo() / "pcc-publisher").is_file():
-        raise IpfsError("Use a dedicated publisher created with pcc init --ipfs")
+# The existing Winterlock proof directory, addressed by content even if its
+# original publisher disappears. Its UnixFS links use the same lookup keys.
+WINTERLOCK = "bafybeifo44wje3g36midckboudqoqcqr344pfo7xgxolvollwty7fwhukq"
+NAME = re.compile(r"k51[a-z0-9]{59}")
+MAX_INDEXES = 32
+MAX_ENTRIES = 8192
+
+
+def _snapshot(entries):
+    # Direct IPLD links let a mirror retain the index and proofs with one pin.
+    data = json.dumps({"format": "pcc-index-v1", **entries}).encode()
+    root = _text("dag", "put", "--pin", "--store-codec=dag-cbor", data=data)
+    if not valid(root, DAG):
+        raise IpfsError("Expected a DAG-CBOR proof index")
+    return root
+
+
+def _publish(label, root):
+    _run("name", "publish", f"--key={label}", "--ttl=1m", f"/ipfs/{root}", timeout=120)
+
+
+def init_index():
+    """Create a new secondary IPNS name. Never publish under the node identity."""
+    label = "pcc-" + secrets.token_hex(16)
+    name = _text("key", "gen", "--type=ed25519", label)
+    if not NAME.fullmatch(name):
+        raise IpfsError("Unexpected IPNS key identifier")
+    _publish(label, _snapshot({}))
+    return name
+
+
+def publisher_label(name):
+    if not NAME.fullmatch(name):
+        raise IpfsError("Set PCC_PUBLISH_INDEX to the name printed by pcc init --index")
+    keys = json.loads(_run("key", "ls", "--enc=json"))["Keys"]
+    for key in keys:
+        if key["Id"] == name and re.fullmatch(r"pcc-[a-f0-9]{32}", key["Name"]):
+            return key["Name"]
+    raise IpfsError("PCC_PUBLISH_INDEX must be a secondary key created by pcc init --index on this node")
+
+
+def _entries(name):
+    # Read the last locally signed version, even after a network timeout.
+    path = _text("--offline", "name", "resolve", "--recursive=false", name)
+    root = path.removeprefix("/ipfs/")
+    if path != f"/ipfs/{root}" or not valid(root, DAG):
+        raise IpfsError("Refusing to overwrite an unrelated IPNS record")
+    obj = json.loads(_run("--offline", "dag", "get", root))
+    if (not isinstance(obj, dict) or obj.pop("format", None) != "pcc-index-v1"
+            or any(not valid(key) or not isinstance(link, dict) or set(link) != {"/"}
+                   or not valid(link["/"]) for key, link in obj.items())):
+        raise IpfsError("Refusing to overwrite an unrelated IPNS record")
+    return obj
 
 
 def announce(property_cid: str, runtime_sha256: str, proof_cid: str) -> str:
-    """Link the proof into our dedicated IPNS directory, announce a lookup marker."""
-    token = marker(property_cid, runtime_sha256)
+    """Pin an immutable index. Updating a separate publisher name is opt-in."""
+    key = cid(marker(property_cid, runtime_sha256))
     if not valid(proof_cid):
         raise IpfsError("Invalid proof CID")
-    with (_repo() / "pcc-publisher").open("r+") as state:
-        fcntl.flock(state, fcntl.LOCK_EX)
-        peer, _, last = state.read().partition("\n")
-        if not peer or peer != _text("id", "--format=<id>"):
-            raise IpfsError("Publisher daemon does not match PCC repository")
-        current = _text("--offline", "name", "resolve", "--recursive=false", peer,
-                        missing_ok=True)
-        if current != last:
-            raise IpfsError("Refusing to overwrite an unrelated IPNS record")
-        key = put(token)
-        # MFS adds only a link. Kubo stores and shards the directory as it grows.
-        _run("files", "cp", "--parents", "--force", f"/ipfs/{proof_cid}", f"/pcc/{key}")
-        root = _text("files", "stat", "--hash", "/pcc")
-        path = f"/ipfs/{root}"
-        try:
-            _run("name", "publish", "--ttl=1m", path, timeout=120)
-        finally:
-            # Kubo may persist the new local record before network publication
-            # times out. Reconcile only the exact root we just constructed.
-            observed = _text("--offline", "name", "resolve", "--recursive=false", peer,
-                             missing_ok=True)
-            if observed == path:
-                state.seek(0)
-                state.write(f"{peer}\n{path}")
-                state.truncate()
-        if observed != path:
-            raise IpfsError("Publisher did not retain the expected IPNS root")
-        _run("provide", "once", key)
+    name = os.environ.get("PCC_PUBLISH_INDEX")
+    if name is None:
+        return _snapshot({key: {"/": proof_cid}})
+    label = publisher_label(name)
+    # Serialize read/modify/publish across this user's concurrent CLI processes.
+    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "pcc"
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (state / (name + ".lock")).open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        entries = _entries(name)
+        entries[key] = {"/": proof_cid}
+        if len(entries) > MAX_ENTRIES:
+            raise IpfsError("Proof index is full. Start another with pcc init --index")
+        root = _snapshot(entries)
+        _publish(label, root)
         return root
 
 
-def _providers(key, limit):
-    # On a public DHT waiting for four peers can time out even when one responds
-    # immediately. Ask for the rest only if the caller needs another candidate.
-    for delay in (0, 0.2, 0.8):
-        time.sleep(delay)
-        first = _text("routing", "findprovs", "-n=1", key).splitlines()
-        if first:
-            break
-    if not first:
-        return
-    yield first[0]
-    if limit > 1:
-        peers = _text("routing", "findprovs", f"-n={limit}", key).splitlines()
-        for peer in list(dict.fromkeys([first[0], *peers]))[1:limit]:
-            yield peer
+def indexes():
+    sources = os.environ.get("PCC_INDEXES", WINTERLOCK).split(",")
+    if len(sources) > MAX_INDEXES or any(
+            not (valid(x, DAG) or valid(x, PB) or NAME.fullmatch(x)) for x in sources):
+        raise IpfsError("Set PCC_INDEXES to 1–32 comma-separated index CIDs or IPNS names")
+    return tuple(dict.fromkeys(sources))
 
 
 def discover(property_cid: str, runtime_sha256: str):
-    """Yield untrusted proof CIDs. Never follow a provider's DNSLink or IPNS chain."""
+    """Read one direct link per index. Only the verifier accepts a proof."""
     key = cid(marker(property_cid, runtime_sha256))
-    count = os.environ.get("PCC_MAX_PROVIDERS", "4")
-    if not re.fullmatch(r"[1-9][0-9]?", count) or int(count) > 32:
-        raise IpfsError("PCC_MAX_PROVIDERS must be an integer from 1 to 32")
-    limit = int(count)
     seen = set()
-    for peer in _providers(key, limit):
-        if not re.fullmatch(r"[a-zA-Z0-9]{32,100}", peer):
-            continue
+    for source in indexes():
         try:
-            root = _text("name", "resolve", "--recursive=false", "--nocache", peer,
-                         timeout=15)
-            if not re.fullmatch(r"/ipfs/[a-zA-Z0-9]{32,100}", root):
-                continue
-            path = _text("resolve", f"{root}/{key}", timeout=15)
+            if NAME.fullmatch(source):
+                path = _text("name", "resolve", "--recursive=false", "--nocache", source, timeout=15)
+                root = path.removeprefix("/ipfs/")
+                if path != f"/ipfs/{root}" or not (valid(root, DAG) or valid(root, PB)):
+                    continue
+            else:
+                root = source
+            path = _text("resolve", f"/ipfs/{root}/{key}", timeout=15)
             proof = path.removeprefix("/ipfs/")
-            if path.startswith("/ipfs/") and valid(proof) and proof not in seen:
+            if path == f"/ipfs/{proof}" and valid(proof) and proof not in seen:
                 seen.add(proof)
                 yield proof
         except IpfsError:

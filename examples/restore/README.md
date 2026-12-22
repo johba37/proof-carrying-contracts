@@ -33,13 +33,16 @@ rule=$(cd examples/restore && ../../pcc id restore-both-keys)
 echo "$rule"
 ```
 
-To publish, use a [dedicated publisher node](../../CATALOGS.md#publish-from-a-dedicated-pcc-node) for each role. These commands publish to the configured IPFS network.
+Use a running Kubo node and share the [index name](../../IPFS.md#proof-indexes) with readers via `PCC_INDEXES`. These commands publish to the configured IPFS network.
 
 ```sh
 # Wallet rule author
 (cd examples/restore && ../../pcc publish property restore-both-keys)
 
 # Developer proving the rule, or a reviewer refuting it
+index=$(./pcc init --index)
+echo "$index"
+export PCC_PUBLISH_INDEX="$index"
 ./pcc publish proof "$rule" demo/runtime/PhoneFirst.hex --lean examples/restore/PhoneFirst.lean
 ./pcc publish proof "$rule" demo/runtime/Backdoor.hex --lean examples/restore/Backdoor.lean
 ```

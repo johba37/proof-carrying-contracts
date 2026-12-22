@@ -42,12 +42,12 @@ def daemon(command, cwd, env, marker):
 
 
 @contextmanager
-def node(key, init):
+def node(key):
     with tempfile.TemporaryDirectory(prefix="pcc-ipfs-") as home:
         repo = Path(home) / "repo"
         env = dict(PATH=PATH, HOME=home, IPFS_PATH=str(repo), LIBP2P_FORCE_PNET="1",
                    LIBP2P_TCP_MUX="false", ELAN_HOME=os.environ.get("ELAN_HOME", str(HOME / ".elan")))
-        run(*init, env=env, cwd=Path(home))
+        run("ipfs", "init", "--profile=test", env=env, cwd=Path(home))
         # Fail before startup if the Kubo test profile ever stops isolating its network.
         cfg = json.loads((repo / "config").read_text())
         local = "/ip4/127.0.0.1/tcp/0"
@@ -61,17 +61,22 @@ def node(key, init):
             yield env
 
 
-INIT = ("ipfs", "init", "--profile=test")
-
-
 @contextmanager
-def swarm(init=INIT, publishers=1):
+def swarm(publishers=1, *, indexes=True):
     # Independent identities and blockstores. Only the ephemeral network secret is common.
     key = "/key/swarm/psk/1.0.0/\n/base16/\n" + secrets.token_hex(32) + "\n"
     with ExitStack() as stack:
-        nodes = [stack.enter_context(node(key, setup)) for setup in [init] * publishers + [INIT]]
+        nodes = [stack.enter_context(node(key)) for _ in range(publishers + 1)]
         peers = [json.loads(run("ipfs", "id", env=env)) for env in nodes]
         for n, env in enumerate(nodes):
             for peer in peers[:n]:
                 run("ipfs", "swarm", "connect", peer["Addresses"][0], env=env)
+        if indexes:
+            # Exchange only the stable public names, before any proof exists.
+            pcc = Path(__file__).resolve().parents[1] / "pcc"
+            for env in nodes[:-1]:
+                env["PCC_PUBLISH_INDEX"] = run(pcc, "init", "--index", env=env, cwd=env["HOME"])
+            names = ",".join(env["PCC_PUBLISH_INDEX"] for env in nodes[:-1])
+            for env in nodes:
+                env["PCC_INDEXES"] = names
         yield tuple(nodes)

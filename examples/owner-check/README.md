@@ -51,7 +51,7 @@ The author and developer can publish before knowing the owner. The wallet checks
 
 ## Try each role separately
 
-Run the following commands on the respective machines with [dedicated publisher nodes](../../CATALOGS.md#publish-from-a-dedicated-pcc-node) and a separate wallet node. The developer needs the property CID and its own compiled runtime. The wallet needs the property CID, a deployed address, a trusted RPC and the expected owner.
+Run the following commands on the respective machines with [Kubo running](../../CATALOGS.md#publish-from-a-shared-node). The developer needs the property CID and its own compiled runtime. The wallet needs the property CID, a deployed address, a trusted RPC and the expected owner.
 
 ```sh
 # Author, in this directory
@@ -60,10 +60,10 @@ pcc show owner-check
 pcc publish property owner-check
 
 # Developer, in the directory containing the proof
-pcc publish proof "$property" runtime.hex --lean Proof.lean
+proof=$(pcc publish proof "$property" runtime.hex --lean Proof.lean)
 
 # Wallet
-pcc check "$property" "$address" --input owner="$expected_owner"
+pcc check "$property" "$address" --proof "$proof" --input owner="$expected_owner"
 ```
 
 A wallet may combine this check with an independent [right-to-exit rule](../wallet-rules/RightToExit.lean) in a catalog. The two rules answer different questions about the selected deployment.

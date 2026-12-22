@@ -57,7 +57,8 @@ def publish(label, data, codec=ipfs.RAW):
 def publish_proof(prop, path, trusted_source, using=None):
     code, block = proving.compile_proof(property_dag.fetch(prop), path, trusted_source, lean, using)
     proof = publish("proof", block)
-    ipfs.announce(prop, sha256(code).hexdigest(), proof)
+    index = ipfs.announce(prop, sha256(code).hexdigest(), proof)
+    print(f"Proof index snapshot · export PCC_INDEXES={index}", file=sys.stderr)
     return proof
 
 
@@ -222,7 +223,7 @@ def verdicts(prop, rule, snapshots, wallet, proof_cid, record=None):
     elif attempted:
         reason = "Lean could not verify the evidence returned by providers."
     else:
-        reason = "No usable evidence was discovered. Retry or supply --proof CID_OR_FILE."
+        reason = "No usable evidence in the selected indexes. Set PCC_INDEXES or supply --proof CID_OR_FILE."
     if record is not None:
         record.update(verdict="UNKNOWN", reason=reason)
     return [(2, f"UNKNOWN {first.provenance} no valid proof found. {reason}")] * len(rows)
@@ -411,8 +412,8 @@ def main():
     if args is None:
         return 0
     if args.cmd == "init":
-        if args.ipfs or args.local:
-            ipfs.init(args.local)
+        if args.index:
+            print(ipfs.init_index())
         else:
             project.init()
     elif args.cmd == "build":
@@ -474,7 +475,6 @@ def main():
             catalog.validate_name(args.name)
         if args.kind is not None and (args.expect is not None or args.domain is not None):
             parser.error("Use project flags with bare publish, or put --domain after publish catalog.")
-        ipfs.require_publisher()
         if args.kind is None:
             terms = project.read()
             entries = project.entries(terms)

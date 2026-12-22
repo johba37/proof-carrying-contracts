@@ -85,14 +85,18 @@ def render():
     lines.extend((".PP", "For catalog or batch checks, FAIL takes precedence over UNKNOWN, then PASS. "
                   "pcc env lean passes through the Lean process status.",
                   ".SH ENVIRONMENT"))
-    paragraph("IPFS_PATH", "Kubo repository. Use a running node for network lookups. "
-              "For publishing, set this to a dedicated repository created by pcc init with the IPFS option.")
+    paragraph("IPFS_PATH", "Optional Kubo repository. Readers and publishers can use the same running node.")
+    paragraph("PCC_INDEXES", "Comma-separated list of up to 32 proof index CIDs or IPNS names. "
+              "Replaces the default Winterlock snapshot. Include indexes for linked proofs. "
+              "A reader can always supply a specific top-level proof with --proof.")
+    paragraph("PCC_PUBLISH_INDEX", "Optional secondary IPNS name from pcc init --index. Each proof "
+              "updates this collection. Without it, publish proof creates a one-entry snapshot. "
+              "The node's own IPNS name and mutable files stay untouched.")
     paragraph("PCC_DNS_SERVER", "Optional resolver IP for delv. If the system resolver strips DNSSEC "
               "data, use a DNSSEC-capable resolver. A fixed catalog CID bypasses DNS.")
     paragraph("ETH_RPC_URL", "HTTP or HTTPS Ethereum RPC endpoint for deployments.")
     paragraph("ENS_RPC_URL", "Ethereum mainnet RPC endpoint for ENS. Defaults to ETH_RPC_URL. "
               "ENS also requires Foundry cast.")
-    paragraph("PCC_MAX_PROVIDERS", "Maximum proof providers to try, 1 to 32. Default 4.")
     paragraph("PCC_NO_CACHE", "Set to 1 to skip browsing history and the compiled Lean module cache.")
     lines.append(".SH FILES")
     paragraph("pcc.toml", "Local project, tracked CID choices or a fetched rule. In a source project "
@@ -110,13 +114,12 @@ def render():
             "pcc fetch winterlock.app/right-to-exit\ncd right-to-exit\npcc show right-to-exit")
     lines.extend((".SS Publish the tutorial project",
                   "This makes the rules and proof available on the configured IPFS network. "
-                  "Review the files first. Choose a new publisher path. In one terminal run"))
-    literal('export IPFS_PATH="$HOME/.ipfs-pcc"\npcc init --ipfs\nipfs daemon')
-    lines.extend((".PP", "In a second terminal, from the tutorial project, run"))
-    literal('export IPFS_PATH="$HOME/.ipfs-pcc"\ncatalog=$(pcc publish --domain example.org)\necho "$catalog"\n'
+                  "Review the files first. With Kubo running, create one index for this publisher."))
+    literal('index=$(pcc init --index)\necho "$index"\nexport PCC_PUBLISH_INDEX="$index"\n'
+            'catalog=$(pcc publish --domain example.org)\necho "$catalog"\n'
             'pcc publish proof size-limit runtime.hex --lean Proof.lean')
     lines.extend((".PP", "Replace example.org with a domain you control. Install the printed DNS or ENS "
-                  "record separately. A reader with the returned catalog CID and runtime can check directly."))
-    literal('pcc check "$catalog/size-limit" --runtime runtime.hex')
+                  "record separately. Give readers the index name and catalog CID."))
+    literal('export PCC_INDEXES="$index"\npcc check "$catalog/size-limit" --runtime runtime.hex')
     lines.extend((".SH SEE ALSO", ".BR delv (1),", ".BR man (1)"))
     return "\n".join(lines) + "\n"

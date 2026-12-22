@@ -1,6 +1,6 @@
 # Right to exit
 
-[Back to the demos](README.md)
+[More examples](docs/examples.md)
 
 **If my wallet vendor disappears tomorrow, can I keep my address and switch the code that controls it?**
 
