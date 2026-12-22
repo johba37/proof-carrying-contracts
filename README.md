@@ -44,4 +44,6 @@ certificate=$(pcc publish proof "$property" runtime.hex --lean Proof.lean)
 echo "$certificate"
 ```
 
+![Three layers of the proposed workflow. Wallet vendors choose a security property, developers prove it for their bytecode, and wallets check the certificate using the Lean EVM model, deployed code and policy settings.](docs/proof-carrying-contracts.png)
+
 [Install the CLI](docs/install.md) · [Define a rule](docs/authoring.md) · [Documentation](docs/)
