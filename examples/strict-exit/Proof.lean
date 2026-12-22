@@ -28,7 +28,7 @@ private theorem unpack (owner dest time : Word) (fits : Address dest) :
     Nat.mul_lt_mul_of_pos_right (show dest.toNat < 2^160 from fits) (by decide)
   rw [Nat.mod_eq_of_lt bound, Nat.mul_div_cancel _ (by decide)]
 
-theorem certificate : Exit.Policy Target.runtime Target.budget := by
+theorem certificate : Target.property Target.runtime := by
   refine ⟨?_, ?_, ?_⟩
   · intro s now dest _ _ fits nonzero _
     refine ⟨{s with active := dest}, ?_, Or.inl ⟨rfl, rfl⟩⟩

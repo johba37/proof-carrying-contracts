@@ -7,31 +7,42 @@ PATH="$PATH:$HOME/.elan/bin"
 ELAN_TOOLCHAIN=$(cat "$root/../lean-toolchain") || exit 2
 [ -n "$ELAN_TOOLCHAIN" ] || exit 2
 export ELAN_TOOLCHAIN
-if [ "$#" -ne 4 ]; then
-    echo "Usage: portable/pcc prove|verify HOURS runtime.hex evidence.pcc" >&2
-    exit 2
-fi
-action=$1
-shift
+action=${1:-}
+case "$action" in
+    link-check|link-validate) [ "$#" -eq 2 ] || exit 2 ;;
+    inspect) [ "$#" -eq 2 ] || [ "$#" -eq 3 ] || exit 2 ;;
+    verify) [ "$#" -ge 4 ] && [ "$#" -le 12 ] || exit 2 ;;
+    validate) [ "$#" -eq 4 ] || exit 2 ;;
+    *) echo "Usage: portable/pcc inspect predicate.expr [NAME] OR portable/pcc verify predicate.expr runtime.hex evidence.pcc [values...]" >&2
+       exit 2 ;;
+esac
 scratch=$(mktemp -d) || exit 2
 trap 'rm -f "$scratch"/*; rmdir "$scratch"' EXIT
+predicate="$scratch/predicate.expr"
+if [ "$action" = link-check ] || [ "$action" = link-validate ]; then
+    # Internal work directory assembled from verified IPFS blocks and local observations.
+    model=Bytecode
+elif [ "$action" = inspect ]; then
+    python3 -IB "$root/runtime.py" "$scratch" "$2" >/dev/null || exit 2
+    shift 2
+    set -- inspect "$predicate" "$@"
+else
+    digest=$(python3 -IB "$root/runtime.py" "$scratch" "$2" "$3") || exit 2
+    proof=$4
+    shift 4
+    set -- "$action" "$predicate" "$scratch/runtime.hex" "$digest" "$proof" "$@"
+fi
+if [ "$action" != link-check ] && [ "$action" != link-validate ]; then
+    model=$(python3 -IB "$root/../distribution/models.py" "$predicate") || exit 2
+fi
 export LEAN_PATH="$scratch"
-compile() (
-    cd "$root/$1" || exit 2
-    lean -j1 -s 65536 -o "$scratch/$2.olean" "$PWD/$2.lean"
-)
-compile ../demo Bytecode >&2 || exit 2
-compile . ExitModel >&2 || exit 2
-case "$action" in
-    prove)
-        compile ../demo Exit >&2 || exit 2
-        lean -j1 -s 65536 --run "$root/Prove.lean" "$@" || exit 2 ;;
-    verify)
-        result=$(ulimit -t 35 && ulimit -v 6291456 && lean -M 3072 -j1 -s 65536 --run "$root/Verify.lean" "$@") || exit 2
-        case "$result" in
-            PASS) echo PASS ;;
-            FAIL) echo FAIL; exit 1 ;;
-            *) exit 2 ;;
-        esac ;;
+python3 -IB "$root/modules.py" "$scratch" || exit 2
+result=$(ulimit -t 35 && ulimit -v 6291456 && lean -M 3072 -j1 -s 65536 --run "$root/Verify.lean" "$model" "$@") || exit 2
+case "$action:$result" in
+    inspect:?*) printf '%s\n' "$result" ;;
+    validate:CHECKED|link-validate:CHECKED) echo CHECKED ;;
+    link-check:*) printf '%s\n' "$result" ;;
+    verify:PASS|validate:PASS) echo PASS ;;
+    verify:FAIL|validate:FAIL) echo FAIL; exit 1 ;;
     *) exit 2 ;;
 esac

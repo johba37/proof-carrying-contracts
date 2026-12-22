@@ -1,7 +1,7 @@
 import Bytecode
 
 /- One wallet question, three bundled examples and an external certificate format.
-   Run with ./pcc demo. No Lake dependencies. -/
+   Run with ./tools/examples payments. No Lake dependencies. -/
 namespace Demo
 
 inductive Requirement where
@@ -224,8 +224,8 @@ end Demo
 
 open Demo in
 def main (args : List String) : IO UInt32 := do
-  if args == ["demo"] then return ← demo
-  let cmd :: name :: rest := args | return ← unknown "Run ./pcc --help"
+  if args == ["payments"] then return ← demo
+  let cmd :: name :: rest := args | return ← unknown "Run ./tools/examples --help"
   let some rule := (match name with
     | "require-both-keys" | "both" => some Requirement.requireBothKeys
     | "require-phone" | "primary" => some Requirement.requirePhone
@@ -236,5 +236,5 @@ def main (args : List String) : IO UInt32 := do
     | "prove", [path, output] => prove rule path output
     | "verify", [path] => verify rule path none
     | "verify", [path, file] => verify rule path (some file)
-    | _, _ => unknown "Run ./pcc --help"
+    | _, _ => unknown "Run ./tools/examples --help"
   catch e => unknown e.toString

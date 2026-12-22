@@ -2,15 +2,28 @@
 from hashlib import sha256
 from io import BytesIO
 import json
+from pathlib import Path
 import os
 import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 import zlib
 
 import cli
-from distribution import ipfs
+from distribution import composition, ethereum, identity, property_dag as dag, ipfs, models, verifier
+from integration.install_wallet import install
 from integration.local import swarm
+
+
+TERM = b"predicate-v1\nc Demo.Code\nc True\nl 0 1\n"
+OTHER = TERM.replace(b"True", b"False")
+EXIT_RULE = b"predicate-v1\nc Exit.NoOutsiderWrites\n"
+
+
+def publish_term(term):
+    ipfs.put(term)
+    return ipfs.put(dag.predicate(term), ipfs.DAG)
 
 
 class Transport(unittest.TestCase):
@@ -24,49 +37,127 @@ class Transport(unittest.TestCase):
         with patch.object(ipfs, "_run", return_value=b"helloworld"), self.assertRaises(ValueError):
             ipfs.get(key, 9)
 
-    def test_policy_identity(self):
-        raw = cli.policy(48)
-        self.assertNotEqual(cli.policy(0), raw)
-        self.assertEqual(json.loads(raw)["profile"], ipfs.cid(cli.profile()))
-        for bad in (raw + b" ", raw.replace(b"172800", b"1"), raw.replace(b"172800", b"true"),
-                    raw.replace(b"Exit.Policy", b"SomethingElse")):
-            with patch.object(ipfs, "get", return_value=bad), self.assertRaises(ValueError):
-                cli.fetch_policy(ipfs.cid(bad))
-        with patch.object(ipfs, "get", side_effect=[raw, b"wrong"]), self.assertRaises(ValueError):
-            cli.fetch_policy(ipfs.cid(raw))
+    def test_property_identity(self):
+        raw = dag.predicate(TERM)
+        self.assertEqual(len(raw), 99)
+        self.assertNotEqual(raw, dag.predicate(OTHER))
+        with self.assertRaises(ValueError):
+            dag.fetch(ipfs.cid(raw))
+        # Original 48-hour root, kept as a rejection fixture only.
+        legacy = bytes.fromhex(
+            "a365636c61696d6b457869742e506f6c696379677365636f6e64731a0002a300"
+            "6b646566696e6974696f6e73d82a58250001711220eaaf9062fcc812580f0e95"
+            "06cffc0abb15882663f6febd77b7e83f59714a6489")
+        with patch.object(ipfs, "get", return_value=legacy) as get, self.assertRaises(ValueError):
+            dag.fetch(ipfs.cid(legacy, ipfs.DAG))
+        get.assert_called_once()
+        with patch.object(identity, "SOURCES", {"lean-toolchain": "wrong"}), \
+                patch.object(ipfs, "get", return_value=raw), self.assertRaises(ValueError):
+            dag.fetch(ipfs.cid(raw, ipfs.DAG))
+
+    def test_model_bound_to_expression(self):
+        for term, selected, wrong in ((TERM, models.BYTECODE, models.EXIT),
+                                      (EXIT_RULE, models.EXIT, models.BYTECODE)):
+            self.assertEqual(models.select(term), selected)
+            forged = dag.prefix(wrong) + dag.link(ipfs.cid(term))
+            with patch.object(ipfs, "get", side_effect=[forged, term]), self.assertRaises(ValueError):
+                dag.fetch(ipfs.cid(forged, ipfs.DAG))
+        self.assertEqual(dag.model_cid(models.EXIT),
+                         "bafyreihkv6igf7gicjma6duva3h7ycv3cwecmy7w726xpn7ih5mxcstere")
+
+    def test_catalog_pins_only_referenced_models(self):
+        for rules, models_used in (((TERM, OTHER), (models.BYTECODE,)),
+                                   ((TERM, OTHER, EXIT_RULE), models.INSTALLED)):
+            cids = {ipfs.cid(dag.predicate(term), ipfs.DAG): term for term in rules}
+            with patch.object(ipfs, "put", side_effect=ipfs.cid) as put, patch.object(cli, "lean"):
+                cli.publish_rules(cids)
+            expected = 2 * len(cids) + sum(1 + len(m.parts) for m in models_used)
+            self.assertEqual(put.call_count, expected)
+            for model in models_used:
+                put.assert_any_call(dag.index(model), ipfs.DAG)
+
+    def test_corrupt_definitions(self):
+        raw = dag.predicate(TERM)
+        key = ipfs.cid(raw, ipfs.DAG)
+        for blocks in ([raw, TERM, b"wrong"], [raw, TERM, dag.index(models.BYTECODE), zlib.compress(b"z")],
+                       [raw, TERM, dag.index(models.BYTECODE), zlib.compress(b"x"*1300000)]):
+            with patch.object(ipfs, "get", side_effect=blocks), self.assertRaises(ValueError):
+                dag.definitions(key)
+        with patch.object(ipfs, "_run", return_value=raw + b"x"), self.assertRaises(ValueError):
+            ipfs.get(key)
+
+    def test_dag_roundtrip(self):
+        setup = (str(cli.ROOT / "pcc"), "init", "--local")
+        with swarm(init=setup) as (publisher, client):
+            with patch.dict(os.environ, publisher, clear=True):
+                dag.publish_definitions(models.INSTALLED)
+                first, second = publish_term(TERM), publish_term(OTHER)
+                third = publish_term(EXIT_RULE)
+                for root, term in ((first, TERM), (second, OTHER)):
+                    root_obj = json.loads(ipfs._run("dag", "get", root))
+                    self.assertEqual(root_obj, {"model": {"/": dag.model_cid(models.BYTECODE)},
+                                                "predicate": {"/": ipfs.cid(term)}})
+                    self.assertEqual(set(ipfs._text("refs", "-r", root).splitlines()),
+                                     {ipfs.cid(term), dag.model_cid(models.BYTECODE), *(k for _, k, _ in models.BYTECODE.parts)})
+                archive = ipfs._run("dag", "export", first)
+                self.assertIn(TERM, archive)
+                self.assertIn(dag.index(models.BYTECODE), archive)
+                self.assertNotIn(OTHER, archive)
+                self.assertNotIn(dag.index(models.EXIT), archive)
+            with patch.dict(os.environ, client, clear=True):
+                # The receiver has no bundled chunks and starts with an empty store.
+                wallet = install(Path(client["HOME"]) / "verifier")
+                self.assertFalse((wallet / "distribution/exit").exists())
+                self.assertFalse((wallet / "distribution/bytecode").exists())
+                def fetch(key):
+                    return subprocess.check_output(
+                        [wallet / "pcc", "fetch", "--definitions", key],
+                        cwd=client["HOME"], env=client, timeout=60)
+                self.assertEqual(dag.fetch(first), TERM)
+                self.assertEqual(len(ipfs.get(first)), 99)
+                export = fetch(first)
+                self.assertEqual(sha256(export).hexdigest(),
+                                 "4ae97b0887e1cc18af7a5f758980edc30b1e1f89ce060814e51b14b8a306ab06")
+                self.assertEqual(dag.fetch(second), OTHER)
+                self.assertEqual(fetch(second), export)
+                self.assertEqual(dag.fetch(third), EXIT_RULE)
+                self.assertEqual(sha256(fetch(third)).hexdigest(),
+                                 "03c35fba35f614bad68add6545f51c737c97a1f8e1ee8b9a41750792d6867ca6")
 
     @patch.dict(os.environ, ETH_RPC_URL="http://localhost")
     def test_bad_rpc(self):
         for body in (b"{", b'{"jsonrpc":"2.0","id":true,"result":"0x1"}',
                      b'{"jsonrpc":"2.0","id":1,"error":{},"result":"0x1"}',
                      b'{"jsonrpc":"2.0","id":1,"result":"0x00"}', b"x"*4097):
-            with patch.object(cli, "urlopen", return_value=BytesIO(body)), self.assertRaises(ValueError):
-                cli.deployed("0x" + "00"*20)
+            with patch.object(ethereum, "urlopen", return_value=BytesIO(body)), self.assertRaises(ValueError):
+                cli.subject("0x" + "00"*20)
 
     def test_checker_errors_are_unknown(self):
         for rc, text in [(1, b""), (0, b"FAIL\n"), (1, b"PASS\n"), (0, b"PASS\nerror")]:
             result = subprocess.CompletedProcess([], rc, text)
             with patch.object(subprocess, "run", return_value=result):
-                self.assertEqual(cli.lean("verify", 48, b"x", b"bad"), 2)
+                claim = verifier.Claim((0,), TERM, zlib.compress(b"bad"))
+                self.assertEqual(verifier.verify(identity.property_id(TERM), (b"x",), ((),), (claim,)), (2,))
 
     def test_strict_proof_stream(self):
         full = zlib.compress(b"x" * cli.MAX_PROOF)
-        self.assertEqual(len(cli.unpack(full)), cli.MAX_PROOF)
+        self.assertEqual(len(composition.unpack(full)), cli.MAX_PROOF)
         bad = [b"", b"bad", full[:-1], full + b"x", full + full, zlib.compress(b""),
                zlib.compress(b"x" * (cli.MAX_PROOF + 1))]
         for encoded in bad:
             with self.assertRaises((ValueError, zlib.error)):
-                cli.unpack(encoded)
+                composition.unpack(encoded)
 
-    @patch("cli.fetch_policy", return_value=48)
-    @patch("cli.deployed", return_value=("0x1", b"x"))
+    @patch("cli.property_dag.fetch", return_value=TERM)
+    @patch("cli.subject", return_value=ethereum.Snapshot(b"x"))
     @patch("cli.ipfs.discover", return_value=["truncated", "invalid", "valid"])
     @patch("cli.ipfs.get", side_effect=[b"x", zlib.compress(b"bad"), zlib.compress(b"ok")])
-    @patch("cli.lean", side_effect=[2, 0])
+    @patch("distribution.verifier.verify", side_effect=[(2,), (0,)])
     def test_skip_corrupt_candidates(self, checker, *_):
         with patch("builtins.print"):
             self.assertEqual(cli.check("rule", "account"), 0)
-        checker.assert_called_with("verify", 48, b"x", b"ok")
+        checker.assert_called_with("rule", (b"x",), ((),),
+                                   (verifier.Claim((0,), TERM, zlib.compress(b"ok")),))
 
     def test_private_provider(self):
         with swarm(init=(str(cli.ROOT / "pcc"), "init", "--local")) as (pub, wallet):
@@ -74,7 +165,8 @@ class Transport(unittest.TestCase):
             with patch.dict(os.environ, pub, clear=True):
                 with self.assertRaises(FileExistsError):
                     ipfs.init(local=True)
-                prop = ipfs.put(cli.policy(48))
+                dag.publish_definitions({models.BYTECODE})
+                prop = publish_term(TERM)
                 first, second = ipfs.put(b"a"), ipfs.put(b"b")
                 ipfs.announce(prop, digest, first)
                 ipfs.announce(prop, digest, second)
@@ -89,21 +181,45 @@ class Transport(unittest.TestCase):
                     ipfs.announce(prop, digest, second)
 
     def test_untrusted_ipns_proof_is_replayed(self):
-        # A real provider supplies the right CID, policy and runtime in the header,
+        # A real provider supplies the right marker and runtime in the header,
         # but the payload is just a number. Only the chain read is stubbed.
         setup = (str(cli.ROOT / "pcc"), "init", "--local")
         with swarm(init=setup, publishers=2) as (community, developer, wallet):
             with patch.dict(os.environ, community, clear=True):
-                ipfs.put(cli.profile())
-                prop = ipfs.put(cli.policy(48))
+                dag.publish_definitions({models.BYTECODE})
+                prop = publish_term(TERM)
             with patch.dict(os.environ, developer, clear=True):
-                bogus = zlib.compress(b"exit-v1 PASS 172800 1 0\nn 1\n")
-                proof = ipfs.put(bogus)
                 digest = sha256(b"\0").hexdigest()
+                bogus = zlib.compress(f"proof-v2 PASS 1 {digest}\nn 1\n".encode())
+                proof = ipfs.put(bogus)
                 ipfs.announce(prop, digest, proof)
             with patch.dict(os.environ, wallet, clear=True):
                 self.assertIn(proof, ipfs.discover(prop, digest))
-                with patch.object(cli, "deployed", return_value=("0x1", b"\0")), \
-                        patch.object(cli, "lean", wraps=cli.lean) as checker, patch("builtins.print"):
+                with patch.object(cli, "subject", return_value=ethereum.Snapshot(b"\0")), \
+                        patch.object(verifier, "verify", wraps=verifier.verify) as checker, patch("builtins.print"):
                     self.assertEqual(cli.check(prop, "0x" + "00"*20), 2)
-                    checker.assert_called_once_with("verify", 48, b"\0", zlib.decompress(bogus))
+                    checker.assert_called_once_with(prop, (b"\0",), ((),), (verifier.Claim((0,), TERM, bogus),))
+
+    @patch.dict(os.environ, ETH_RPC_URL="http://localhost")
+    def test_large_code_from_rpc_and_file(self):
+        code = b"\0" + bytes([255]) * (ethereum.MAX_RUNTIME - 1)
+        def reply(result):
+            return BytesIO(json.dumps({"jsonrpc": "2.0", "id": 1, "result": result}).encode())
+        block = {"number": "0x10", "hash": "0x" + "0a"*32}
+        for data in (code, code + b"\x00"):
+            text = "0x" + data.hex()
+            with patch.object(ethereum, "urlopen", side_effect=[reply(block), reply(text)]), \
+                    tempfile.TemporaryDirectory() as work:
+                source = Path(work) / "runtime.hex"
+                source.write_bytes((text + "\r\n").encode())
+                if data == code:
+                    self.assertEqual(cli.subject("0x" + 40*"0"),
+                                     ethereum.Snapshot(code, "0x" + 40*"0", "0x10", block["hash"]))
+                    self.assertEqual(cli.subject(source), ethereum.Snapshot(code))
+                else:
+                    for target in ("0x" + 40*"0", source):
+                        with self.assertRaises(ValueError):
+                            cli.subject(target)
+        for bad in ("0x", "0x1", "00", "0x0 0", "0xzz"):
+            with self.assertRaises(ValueError):
+                ethereum.runtime(bad)

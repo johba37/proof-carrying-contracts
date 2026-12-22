@@ -10,14 +10,18 @@ From the repository root, use Foundry with Solidity 0.8.33 installed, Python 3 a
 cd examples/strict-exit
 forge test --offline
 forge inspect --offline StrictExit deployedBytecode > runtime.hex
-../../portable/export 48 runtime.hex Proof.lean strict.pcc
-../../portable/pcc verify 48 runtime.hex strict.pcc
+(cd ../wallet-rules && ../../pcc build)
+(cd ../wallet-rules && ../../pcc fetch --predicate right-to-exit) > selected.expr
+../../portable/export "$PWD/selected.expr" runtime.hex Proof.lean strict.pcc
+../../portable/pcc verify "$PWD/selected.expr" runtime.hex strict.pcc
 ```
 
-The [exporter](../../portable/export) generates a temporary `Target.lean` from the 51-byte runtime and the 48-hour budget. It compiles [Proof.lean](Proof.lean) and rechecks the resulting proof before writing `strict.pcc`. Both commands should print `PASS`. Compile only trusted local Lean source.
+The [exporter](../../portable/export) generates a temporary `Target.lean` from the 51-byte runtime and the [wallet’s selected predicate](../wallet-rules/RightToExit.lean). It compiles [Proof.lean](Proof.lean) and rechecks the resulting proof before writing `strict.pcc`. Both commands should print `PASS`. Compile only trusted local Lean source.
 
 The proof reduces the instructions for arbitrary calls and starting states. It shows the owner can switch in one call, outsiders cannot change storage, and the timestamp invariant holds. The wallet verifies the same [exit policy](../../portable/ExitModel.lean#L100-L129) used by other implementations. The [tests](test/StrictExit.t.sol) also check the getter and input lengths. This controller only stores a pointer. It does not forward transactions.
 
 ## Publish and discover
 
-From the repository root run `./pcc demo external` for the [private IPFS workflow](../../IPFS.md). The wallet checks the same address twice. It reports `UNKNOWN` before the developer publishes a proof and `PASS` after discovering and verifying it.
+From the repository root run `./tools/examples external` for the [private IPFS workflow](../../IPFS.md). The wallet checks the same address twice. It reports `UNKNOWN` before the developer publishes a proof and `PASS` after discovering and verifying it.
+
+With a published catalog and a dedicated developer node, use `../../pcc publish proof "$catalog/right-to-exit" runtime.hex --lean Proof.lean` to discover the property via IPFS and publish the proof.

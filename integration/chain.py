@@ -46,8 +46,14 @@ def deploy(url, root, name, *args, source="Exit.sol"):
 
 
 @contextmanager
-def anvil(root):
+def build_and_run(root):
     run("forge", "build", "--offline", cwd=root, env=dict(PATH=PATH, HOME=str(HOME)))
+    with anvil(root) as url:
+        yield url
+
+
+@contextmanager
+def anvil(root):
     cmd = ["anvil", "--host", "127.0.0.1", "--port", "0", "--hardfork", "prague", "--no-cors"]
     with daemon(cmd, root, dict(PATH=PATH, HOME=str(root)), "Listening on") as log:
         port = re.search(r"Listening on 127\.0\.0\.1:(\d+)", log.read_text()).group(1)
@@ -62,7 +68,7 @@ def chain():
         (root / "src").mkdir()
         for source in ("foundry.toml", "src/Exit.sol", "src/Policies.sol"):
             shutil.copyfile(DEMO / source, root / source)
-        with anvil(root) as url:
+        with build_and_run(root) as url:
             first = deploy(url, root, "Simple", source="Policies.sol")
             vendor = rpc(url, "eth_accounts")[1]
             deployed = {"Simple": first}

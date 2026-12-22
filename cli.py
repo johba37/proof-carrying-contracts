@@ -1,208 +1,495 @@
-"""Publish a fixed Lean profile and exit proof, or verify deployed code via IPFS."""
-import argparse
+"""Publish and adopt Lean predicates, then verify deployed code via IPFS."""
 from hashlib import sha256
 from http.client import HTTPException
-import json
-import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
 import zlib
-from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
-from distribution import ipfs
-
-MAX_PROOF = 262144  # Same limit as the Lean verifier.
-
-
-def canonical(obj):
-    return json.dumps(obj, sort_keys=True, separators=(",", ":")).encode("ascii")
-
-
-def profile():
-    modules = [ROOT / "demo/Bytecode.lean", ROOT / "portable/ExitModel.lean"]
-    return canonical({
-        "lean": (ROOT / "lean-toolchain").read_text(encoding="utf-8").strip(),
-        "modules": {p.stem: p.read_text(encoding="utf-8") for p in modules},
-    })
+from distribution import catalog, composition, domains, inputs, ipfs, models, project, property_dag, resolver, verifier
+from distribution import bundle, commands, display, lean_env, library, proving
+from distribution.display import progress
+from distribution.catalog import canonical
+from distribution.composition import MAX_PROOF
+from distribution.ethereum import rpc, subject
+from portable.runtime import read_runtime
 
 
-def policy(hours):
-    if not 0 <= hours * 3600 < 2**256:
-        raise ValueError("Maximum wait must fit in uint256 seconds")
-    return canonical({"profile": ipfs.cid(profile()), "claim": "Exit.Policy",
-                      "seconds": hours * 3600})
-
-
-def fetch_policy(key):
-    raw = ipfs.get(key, 512)
-    obj = json.loads(raw)
-    if not isinstance(obj, dict) or type(obj.get("seconds")) is not int:
-        raise ValueError("Expected an exit policy")
-    hours = obj["seconds"] // 3600
-    if policy(hours) != raw:
-        raise ValueError("Unsupported policy or verification profile")
-    # Match the installed checker exactly. No remote Lean code is executed.
-    if ipfs.get(obj["profile"]) != profile():
-        raise ValueError("Verification profile mismatch")
-    return hours
-
-
-def runtime(text):
-    if not re.fullmatch(r"0x(?:[a-fA-F0-9]{2}){1,512}", text):
-        raise ValueError("Expected 1–512 bytes of runtime code")
-    return bytes.fromhex(text[2:])
-
-
-def rpc(method, params):
-    url = os.environ.get("ETH_RPC_URL", "")
-    if not url.startswith(("http://", "https://")):
-        raise ValueError("Set ETH_RPC_URL to the chain's HTTP RPC endpoint")
-    req = Request(url, canonical({"jsonrpc": "2.0", "id": 1, "method": method,
-                                  "params": params}), {"Content-Type": "application/json"})
-    with urlopen(req, timeout=10) as response:
-        raw = response.read(4097)
-    if len(raw) > 4096:
-        raise ValueError("Oversized RPC response")
-    obj = json.loads(raw)
-    if (not isinstance(obj, dict) or obj.get("jsonrpc") != "2.0"
-            or type(obj.get("id")) is not int or obj["id"] != 1
-            or "error" in obj or not isinstance(obj.get("result"), str)):
-        raise ValueError(f"{method} failed")
-    return obj["result"]
-
-
-def deployed(address):
-    if not re.fullmatch(r"0x[a-fA-F0-9]{40}", address):
-        raise ValueError("Expected a 20-byte contract address")
-    block = rpc("eth_blockNumber", [])
-    if not re.fullmatch(r"0x(?:0|[1-9a-fA-F][a-fA-F0-9]{0,63})", block):
-        raise ValueError("Invalid RPC block number")
-    return block, runtime(rpc("eth_getCode", [address, block]))
-
-
-def lean(mode, hours, code, proof=None, *, trusted_source=None):
+def lean(mode, rule, code=b"", *, trusted_source=None, components=()):
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp).resolve()
+        predicate = path / "predicate.expr"
+        predicate.write_bytes(rule)
+        if mode == "inspect":
+            proc = subprocess.run([ROOT / "portable/pcc", "inspect", predicate],
+                                  capture_output=True, timeout=240)
+            if proc.returncode or not proc.stdout.strip():
+                raise ValueError("Lean rejected this predicate")
+            return proc.stdout.decode().strip()
         source, evidence = path / "code.hex", path / "evidence.pcc"
         source.write_text(code.hex(), encoding="ascii")
-        if proof is not None:
-            evidence.write_bytes(proof)
-        if trusted_source is not None:
+        if mode == "prove":
             # Only an explicit developer request can compile a local Lean file.
-            command = [ROOT / "portable/export", str(hours), source, trusted_source, evidence]
-            proc = subprocess.run(command, capture_output=True, timeout=150)
-            if proc.returncode or proc.stdout not in (b"PASS\n", b"FAIL\n"):
+            command = [ROOT / "portable/export", predicate, source, trusted_source, evidence]
+            if components:
+                command.insert(1, "--link")
+                for i, (index, data) in enumerate(components):
+                    term = path / f"component{i}.expr"
+                    term.write_bytes(data)
+                    command.extend([str(index), term])
+            proc = subprocess.run(command, capture_output=True, timeout=360)
+            if proc.returncode or proc.stdout not in (b"PASS\n", b"FAIL\n", b"CHECKED\n"):
                 detail = proc.stderr.decode(errors="replace").strip()[-1000:]
                 raise ValueError(f"Local proof rejected. {detail}".rstrip())
             return evidence.read_bytes()
-        proc = subprocess.run([ROOT / "portable/pcc", mode, str(hours), source, evidence],
-                              capture_output=True, timeout=120)
-        if mode == "prove":
-            if proc.returncode:
-                raise ValueError("No proof produced for this runtime")
-            return evidence.read_bytes()
-        # A shell or compiler failure may also exit 1. Only a verified refutation
-        # can yield FAIL, and the checker must confirm it on stdout.
-        return {(0, b"PASS\n"): 0, (1, b"FAIL\n"): 1}.get((proc.returncode, proc.stdout), 2)
+        raise ValueError("Expected inspect or prove")
 
 
-def unpack(data):
-    # Exactly one complete zlib stream. Never flush potentially unbounded output.
-    stream = zlib.decompressobj()
-    raw = stream.decompress(data, MAX_PROOF + 1)
-    if not stream.eof or stream.unused_data or not 0 < len(raw) <= MAX_PROOF:
-        raise ValueError("Invalid or oversized proof stream")
-    return raw
-
-
-def publish(label, data):
-    key = ipfs.put(data)
+def publish(label, data, codec=ipfs.RAW):
+    key = ipfs.put(data, codec)
     print(f"{label} {key} ({len(data)} bytes)", file=sys.stderr)
     return key
 
 
-def publish_proof(prop, path, trusted_source):
-    if trusted_source is not None:
-        if trusted_source.suffix != ".lean" or not trusted_source.is_file():
-            raise ValueError("--lean requires a trusted local .lean file")
-        trusted_source = trusted_source.resolve(strict=True)
-    hours = fetch_policy(prop)
-    with path.open("rb") as source:
-        raw = source.read(4097)
-    if len(raw) > 4096:
-        raise ValueError("Runtime file too large")
-    code = runtime("0x" + raw.decode("ascii").strip().removeprefix("0x"))
-    raw_proof = lean("prove", hours, code, trusted_source=trusted_source)
-    if not 0 < len(raw_proof) <= MAX_PROOF:
-        raise ValueError("Empty proof or proof exceeds 256 KiB")
-    proof = publish("proof", zlib.compress(raw_proof, level=6))
+def publish_proof(prop, path, trusted_source, using=None):
+    code, block = proving.compile_proof(property_dag.fetch(prop), path, trusted_source, lean, using)
+    proof = publish("proof", block)
     ipfs.announce(prop, sha256(code).hexdigest(), proof)
     return proof
 
 
-def check(prop, address):
-    hours = fetch_policy(prop)
-    block, code = deployed(address)
-    digest = sha256(code).hexdigest()
-    for candidate in ipfs.discover(prop, digest):
-        try:
-            proof = unpack(ipfs.get(candidate))
-            status = lean("verify", hours, code, proof)
-        except (ValueError, zlib.error, subprocess.TimeoutExpired):
+def check_batch(prop, targets, proof_cid, wallet, local=None):
+    if len(targets) > verifier.MAX_BATCH:
+        raise ValueError("A batch accepts at most 100 addresses")
+    rule = read_rule(prop, local)
+    names = inputs.names(rule)
+    validate_labels(names, wallet)
+    first = subject(targets[0])
+    snapshots = [first, *(first.at(target) for target in targets[1:])]
+    results = verdicts(prop, rule, snapshots, wallet, proof_cid)
+    for address, (_, detail) in zip(targets, results, strict=True):
+        print(address, detail)
+    statuses = {status for status, _ in results}
+    return 1 if 1 in statuses else 2 if 2 in statuses else 0
+
+
+def error_message(err):
+    if isinstance(err, subprocess.TimeoutExpired):
+        return f"Local processing timed out after {err.timeout}s. Retry with fewer simultaneous jobs."
+    return str(err)
+
+
+def check(prop, target, proof_cid=None, wallet=None, *, local=None, json_output=False):
+    record = dict(property=prop, target=str(target))
+    progress("Reading runtime bytecode…" if isinstance(target, Path) else "Reading the deployment via Ethereum RPC…")
+    try:
+        snapshot = subject(target)
+        status, detail = verdict(prop, snapshot, wallet, proof_cid=proof_cid, local=local, record=record)
+    except ERRORS as err:
+        if not json_output:
+            raise
+        record.update(verdict="UNKNOWN", reason=error_message(err))
+        status = 2
+    if json_output:
+        print(canonical(record).decode())
+    else:
+        if sys.stdout.isatty():
+            print(f"Target       {target}")
+            print(f"Property     {prop}")
+            for name, value in record["inputs"].items():
+                print(f"{name:<12} {value}")
+        print(detail)
+    return status
+
+
+def validate_labels(names, wallet, used=None):
+    labels = {name.removeprefix("wallet:") for name in names if name.startswith("wallet:")}
+    if used is not None:
+        used.update(labels)
+    elif wallet and wallet.keys() - labels:
+        raise ValueError("Unexpected wallet input. Check pcc show for the required names")
+
+
+def verdict(prop, snapshot, wallet, *, proof_cid=None, used=None, local=None, record=None):
+    rule = local if local is not None else property_dag.fetch(prop)
+    if prop in display.GUIDES:
+        progress("\n".join(display.GUIDES[prop]))
+    names = inputs.names(rule)
+    validate_labels(names, wallet, used)
+    return verdicts(prop, rule, [snapshot], wallet, proof_cid, record)[0]
+
+
+def verdicts(prop, rule, snapshots, wallet, proof_cid, record=None):
+    codes, addresses, rows = resolver.observe(snapshots, inputs.names(rule), wallet)
+    first = snapshots[0]
+    if record is not None:
+        record.update(display.observations(prop, first, rows[0], inputs.names(rule)))
+    if isinstance(proof_cid, bytes):
+        if len(codes) != 1:
+            raise ValueError("Local proof files support one runtime. Linked proofs need IPFS discovery")
+        progress("Using the supplied local proof…")
+    elif proof_cid:
+        progress("Fetching the specified proof from IPFS…")
+    else:
+        progress("Searching IPFS for evidence for this property and bytecode…")
+    attempted = False
+    for claims in resolver.resolve(prop, rule, codes, proof_cid):
+        attempted = True
+        progress("Checking the evidence with Lean…")
+        statuses = verifier.verify(prop, codes, rows, claims)
+        if 2 in statuses:
             continue
-        if status in (0, 1):
-            verdict = "PASS" if status == 0 else "FAIL"
-            print(f"{verdict} block={block} proof={candidate} runtime_sha256={digest}")
-            return status
-    print(f"UNKNOWN block={block} no valid proof found")
-    return 2
+        cids = [ipfs.cid(claim.proof) for claim in claims]
+        details = f"{first.provenance} proof={cids[-1]} runtime_sha256={sha256(codes[0]).hexdigest()}"
+        if first.block_hash:
+            details += f" block_hash={first.block_hash}"
+        if record is not None:
+            record.update(verdict=("PASS", "FAIL")[statuses[0]], proof=cids[-1])
+            if len(cids) > 1:
+                record.update(components=cids[:-1], codes=addresses[0])
+        results = []
+        for status, row in zip(statuses, addresses, strict=True):
+            suffix = f" codes={','.join(row)} components={','.join(cids[:-1])}" if len(cids) > 1 else ""
+            results.append((status, f"{('PASS', 'FAIL')[status]} {details}{suffix}"))
+        return results
+    if proof_cid:
+        reason = "The supplied evidence did not verify for this property and runtime. Check the property CID and deployed bytes."
+    elif attempted:
+        reason = "Lean could not verify the evidence returned by providers."
+    else:
+        reason = "No usable evidence was discovered. Retry or supply --proof CID_OR_FILE."
+    if record is not None:
+        record.update(verdict="UNKNOWN", reason=reason)
+    return [(2, f"UNKNOWN {first.provenance} no valid proof found. {reason}")] * len(rows)
+
+
+ERRORS = (OSError, HTTPException, zlib.error, ValueError, RecursionError, subprocess.SubprocessError)
+
+
+def local_terms():
+    saved = bundle.read()
+    if saved is not None:
+        library.remember_copy(Path.cwd())
+        return saved
+    return project.read() if project.authored() else None
+
+
+def listing(source, browse=False):
+    if source is None and (terms := local_terms()) is not None:
+        return project.entries(terms)
+    return catalog.load(source, rpc, browse=browse)
+
+
+def resolve(ref, browse=False):
+    if catalog.SLUG.fullmatch(ref) and not ipfs.valid(ref) and not ipfs.valid(ref, ipfs.DAG):
+        terms = local_terms()
+        if terms is not None:
+            if ref not in terms:
+                raise ValueError(f"No property named {ref} in pcc.toml. Try pcc list")
+            return project.entries(terms)[ref], terms[ref]
+    if "." in ref and "/" not in ref:
+        raise ValueError("Choose a property from pcc list DOMAIN, then use DOMAIN/NAME")
+    return catalog.lookup(ref, rpc, browse=browse), None
+
+
+def read_rule(key, local):
+    if local is not None:
+        return local
+    if not ipfs.valid(key, ipfs.DAG):
+        raise ValueError("Expected a property CID. Try pcc list CATALOG_CID to select a property")
+    progress("Reading the property from IPFS…")
+    return property_dag.fetch(key)
+
+
+def check_all(source, target, wallet=None):
+    terms = local_terms() if source is None else None
+    entries = project.entries(terms) if terms is not None else listing(source)
+    snapshot = subject(target)
+    used = set()
+    results = {}
+    for label, prop in entries.items():
+        if prop not in results:
+            try:
+                options = {"local": terms[label]} if terms is not None else {}
+                results[prop] = verdict(prop, snapshot, wallet, used=used, **options)
+            except ERRORS as err:
+                results[prop] = 2, f"UNKNOWN {snapshot.provenance} {err}"
+        _, detail = results[prop]
+        print(f"{label} {detail} property={prop}", flush=True)
+    if wallet and wallet.keys() - used:
+        raise ValueError("Unused wallet input in catalog check")
+    statuses = {result[0] for result in results.values()}
+    return 1 if 1 in statuses else 2 if 2 in statuses else 0
+
+
+def publish_rules(rules):
+    # Check every expression and its CID before pinning any block.
+    blocks = {}
+    for key, rule in rules.items():
+        block = property_dag.predicate(rule)
+        if ipfs.cid(block, ipfs.DAG) != key:
+            raise ValueError("Rule differs from catalog")
+        lean("inspect", rule)
+        blocks[key] = block
+    property_dag.publish_definitions({models.select(rule) for rule in rules.values()})
+    for key, block in blocks.items():
+        ipfs.put(rules[key])
+        ipfs.put(block, ipfs.DAG)
+
+
+def publish_catalog(entries, rules, domain, expected=None):
+    if domain:
+        domains.name(domain)
+    raw = canonical(catalog.validate(entries))
+    if set(entries.values()) != rules.keys():
+        raise ValueError("Missing or unexpected catalog entries")
+    if expected is not None and ipfs.cid(raw) != expected:
+        raise ValueError("Catalog differs from the reviewed build")
+    publish_rules(rules)
+    key = publish("catalog", raw)
+    if domain:
+        print(domains.record(domain, key), file=sys.stderr)
+    return key
+
+
+def render(key, rule, definition=None):
+    progress("Checking the property and rendering Lean…")
+    expr = lean_env.inspect_definition(rule, definition) if definition is not None else lean("inspect", rule)
+    model = property_dag.model_cid(models.select(rule))
+    return f"{expr}\n\nProperty     {key}\nDefinitions  {model}"
+
+
+def show(ref, definition=None):
+    key, local = resolve(ref, browse=True)
+    rule = read_rule(key, local)
+    print(display.overview(key, rule, ref), flush=True)
+    print("\n" + render(key, rule, definition))
+
+
+def fetch(args):
+    ref = args.property
+    name = ref.rsplit("/", 1)[-1]
+    direct = ipfs.valid(ref) or ipfs.valid(ref, ipfs.DAG)
+    if direct:
+        name = "property"
+    export = args.raw or args.predicate or args.definitions or ipfs.valid(ref)
+    if export and args.out:
+        raise ValueError("--out names a property directory. Redirect block output with > FILE")
+    path = args.out or Path(ref if direct else name)
+    if not export:
+        catalog.validate_name(name)
+        if path.exists() or path.is_symlink():
+            raise ValueError(f"Refusing to overwrite {path}. Choose a new directory with --out DIR")
+    key, local = resolve(ref, browse=export)
+    if not export:
+        rule = read_rule(key, local)
+        overview = display.overview(key, rule, name)
+        text = overview + "\n\n" + render(key, rule)
+        progress("Checking the linked model definitions…")
+        data = property_dag.definitions(key) if local is None else None
+        bundle.save(path, name, key, rule, text, definitions_data=data)
+        library.remember_copy(path)
+        print(f"Saved {key} in {path.resolve()}\nRead {path / 'statement.txt'} or run pcc show {name} inside the directory.")
+        return
+    if args.predicate:
+        data, filename = read_rule(key, local), "predicate.expr"
+    elif args.definitions:
+        data = bundle.definitions(local) if local is not None else property_dag.definitions(key)
+        filename = "definitions.ndjson"
+    else:
+        data = property_dag.predicate(local) if local is not None else ipfs.get(key)
+        filename = "property.cbor" if ipfs.valid(key, ipfs.DAG) else "block.bin"
+    if sys.stdout.isatty():
+        print(f"Read {len(data)} bytes for {key}. No file saved.")
+        print(f"To save the bytes, append > {filename} to the command.")
+    else:
+        sys.stdout.buffer.write(data)
+
+
+def track(ref, update, expected):
+    domain, sep, label = ref.partition("/")
+    if not sep:
+        raise ValueError("Expected domain/name")
+    domains.name(domain)
+    catalog.validate_name(label)
+    if bundle.saved() or project.authored():
+        raise ValueError("Use a separate directory for saved choices")
+    existing, sources = catalog.local() if catalog.FILE.exists() else ({}, {})
+    if update and sources.get(label) != domain:
+        raise ValueError(f"No tracked property {ref}. Run pcc add {ref} first")
+    if not update and label in existing:
+        raise ValueError(f"{label} already exists in pcc.toml. Try pcc outdated")
+    key = catalog.lookup(ref, rpc)
+    if expected is not None and key != expected:
+        raise ValueError("The published property differs from the reviewed CID")
+    rule = read_rule(key, None)
+    progress("Checking the property in Lean before saving…")
+    lean("inspect", rule)
+    catalog.edit(domain, label, key, update=update)
+    progress(f"Saved {label} at this version in {catalog.FILE.absolute()}. Only the reference was saved.")
+    print(f"{label} {key}")
+
+
+def outdated():
+    entries, sources = catalog.local()
+    snapshots = {}
+    for label, domain in sources.items():
+        if domain not in snapshots:
+            snapshots[domain] = catalog.load(domain, rpc)
+        new = snapshots[domain].get(label)
+        if new != entries[label]:
+            print(f"{domain}/{label} {entries[label]} -> {new or 'removed'}")
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="pcc")
-    cmds = parser.add_subparsers(dest="cmd", required=True)
-    cmds.add_parser("init").add_argument("--local", action="store_true")
-    cmds.add_parser("id").add_argument("hours", type=int)
-    cmds.add_parser("fetch").add_argument("cid")
-    publish_cmd = cmds.add_parser("publish").add_subparsers(dest="kind", required=True)
-    publish_cmd.add_parser("property").add_argument("hours", type=int)
-    proof = publish_cmd.add_parser("proof", allow_abbrev=False)
-    proof.add_argument("property")
-    proof.add_argument("runtime", type=Path)
-    proof.add_argument("--lean", metavar="Proof.lean", type=Path,
-                       help="Compile and check a trusted local Lean source file")
-    verify = cmds.add_parser("check")
-    verify.add_argument("property")
-    verify.add_argument("address")
-    args = parser.parse_args()
+    args, parser = commands.parse(sys.argv[1:], display.version)
+    if args is None:
+        return 0
     if args.cmd == "init":
-        ipfs.init(args.local)
-    elif args.cmd == "id":
-        print(ipfs.cid(policy(args.hours)))
-    elif args.cmd == "fetch":
-        sys.stdout.buffer.write(ipfs.get(args.cid))
-    elif args.cmd == "publish":
-        ipfs.require_publisher()
-        if args.kind == "property":
-            raw = policy(args.hours)
-            publish("profile", profile())
-            print(publish("property", raw))
+        if args.ipfs or args.local:
+            ipfs.init(args.local)
         else:
-            print(publish_proof(args.property, args.runtime, args.lean))
+            project.init()
+    elif args.cmd == "build":
+        if not catalog.FILE.is_file():
+            raise ValueError("No pcc.toml here. Run pcc init in a new directory or enter your project.")
+        progress("Building and checking the local Lean project…")
+        key = project.build()
+        print(f"Catalog {key}" if sys.stdout.isatty() else key)
+    elif args.cmd == "env":
+        progress("Loading installed Lean models…")
+        return lean_env.run([args.tool, args.source])
+    elif args.cmd == "prove":
+        if args.init is not None and args.out is not None:
+            parser.error("--out requires --lean. Use --init FILE.lean for a new template.")
+        key, local = resolve(args.property)
+        proving.prove(key, read_rule(key, local), args.runtime, lean, source=args.lean,
+                      init=args.init, out=args.out, ref=args.property)
+    elif args.cmd == "id":
+        key, _ = resolve(args.name)
+        if not ipfs.valid(key, ipfs.DAG):
+            raise ValueError("Expected a property name or property CID")
+        print(key)
+    elif args.cmd == "list":
+        if args.all or (args.catalog is None and not catalog.FILE.exists()):
+            data = library.overview()
+            if args.json:
+                print(canonical(data).decode())
+            else:
+                display.library_overview(data)
+            return 0
+        entries = listing(args.catalog, browse=True)
+        if args.json:
+            print(canonical(entries).decode())
+        else:
+            prefix = f"{args.catalog}/" if args.catalog else ""
+            width = max(map(len, entries))
+            for label, key in sorted(entries.items()):
+                print(f"{prefix}{label:<{width}}  {key}")
+                if sys.stdout.isatty() and key in display.GUIDES:
+                    print("  " + display.GUIDES[key][0])
+            if args.catalog is None:
+                print("\nUse pcc list --all for known catalogs and fetched copies.")
+    elif args.cmd == "show":
+        show(args.property, args.definition)
+    elif args.cmd == "fetch":
+        fetch(args)
+    elif args.cmd in ("add", "update"):
+        if args.expect is not None and not ipfs.valid(args.expect, ipfs.DAG):
+            parser.error("--expect requires a property CID. Review it with pcc show DOMAIN/NAME.")
+        track(args.property, args.cmd == "update", args.expect)
+    elif args.cmd == "outdated":
+        outdated()
+    elif args.cmd == "publish":
+        if args.kind == "property":
+            catalog.validate_name(args.name)
+        if args.kind is not None and (args.expect is not None or args.domain is not None):
+            parser.error("Use project flags with bare publish, or put --domain after publish catalog.")
+        ipfs.require_publisher()
+        if args.kind is None:
+            terms = project.read()
+            entries = project.entries(terms)
+            rules = {key: terms[name] for name, key in entries.items()}
+            print(publish_catalog(entries, rules, args.domain, args.expect))
+        elif args.kind == "property":
+            terms = project.read()
+            if args.name not in terms:
+                raise ValueError("Expected a built property name from pcc list")
+            key = project.entries(terms)[args.name]
+            publish_rules({key: terms[args.name]})
+            print(key)
+        elif args.kind == "catalog":
+            entries, _ = catalog.local(args.file)
+            rules = {key: property_dag.fetch(key) for key in sorted(set(entries.values()))}
+            print(publish_catalog(entries, rules, args.catalog_domain))
+        else:
+            prop, _ = resolve(args.property)
+            using = []
+            for spec in args.using or ():
+                index, sep, ref = spec.partition(":")
+                if not sep or index not in tuple("012345678") or not ref:
+                    raise ValueError("Expected INDEX:PROPERTY, with index 0–8")
+                using.append((int(index), resolve(ref)[0]))
+            print(publish_proof(prop, args.runtime, args.lean, using))
     else:
-        return check(args.property, args.address)
+        try:
+            wallet = inputs.wallet_values(args.input)
+        except ValueError as err:
+            parser.error(str(err))
+        whole = args.local or args.catalog is not None
+        if len(args.inputs) != int(not whole) + int(args.runtime is None):
+            parser.error("Choose one property or catalog and one address or --runtime FILE")
+        target = args.runtime or args.inputs[-1]
+        ref = None if whole else args.inputs[0]
+        if args.catalog is not None and not ipfs.valid(args.catalog):
+            parser.error("Expected a catalog CID")
+        catalog_check = whole or ("." in ref and "/" not in ref)
+        if args.also and (catalog_check or args.runtime):
+            parser.error("--also requires one property and deployed addresses")
+        if args.json and (catalog_check or args.also):
+            parser.error("--json currently supports one property and one target")
+        if catalog_check:
+            if args.proof is not None:
+                parser.error("--proof requires a single property")
+            return check_all(args.catalog if whole else ref, target, wallet)
+        proof = args.proof
+        if proof == "":
+            parser.error("Empty --proof argument. Supply a local .pcc file or raw proof CID")
+        if proof is not None and not ipfs.valid(proof):
+            if ipfs.valid(proof, ipfs.DAG):
+                parser.error("Expected a raw proof CID or a local .pcc file")
+            source = Path(proof)
+            if not source.is_file():
+                raise ValueError(f"No proof file at {source}. Supply a local .pcc file or raw proof CID")
+            with source.open("rb") as stream:
+                proof = stream.read(ipfs.MAX_BLOCK + 1)
+            if not proof or len(proof) > ipfs.MAX_BLOCK:
+                raise ValueError("Empty proof file or block exceeds 1 MiB")
+        if args.runtime is not None and not args.runtime.is_file():
+            raise ValueError(f"Runtime file {args.runtime} does not exist. Supply deployed bytecode as hex")
+        prop, local = resolve(ref)
+        if not ipfs.valid(prop, ipfs.DAG):
+            raise ValueError("Expected a property CID. Use --catalog for a catalog CID")
+        if args.also:
+            return check_batch(prop, [target, *args.also], proof, wallet, local)
+        return check(prop, target, proof, wallet, local=local, json_output=args.json)
     return 0
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, HTTPException, ValueError, RecursionError, subprocess.SubprocessError) as err:
+    except KeyboardInterrupt:
+        progress("Cancelled.")
+        sys.exit(130)
+    except ERRORS as err:
         checking = sys.argv[1:2] == ["check"]
-        print("UNKNOWN" if checking else "ERROR", err, file=sys.stdout if checking else sys.stderr)
+        err = error_message(err)
+        if checking and "--json" in sys.argv[2:]:
+            print(canonical(dict(verdict="UNKNOWN", reason=str(err))).decode())
+        else:
+            print("UNKNOWN" if checking else "ERROR", err, file=sys.stdout if checking else sys.stderr)
         sys.exit(2)

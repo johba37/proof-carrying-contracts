@@ -1,6 +1,6 @@
 import Demo
 
-/- Independent kernel reductions for the Solidity fixtures. Run ./pcc test. -/
+/- Independent kernel reductions for the Solidity fixtures. Run ./tools/examples test. -/
 namespace Demo.Examples
 
 def simple := runtime% "runtime/Simple.hex"

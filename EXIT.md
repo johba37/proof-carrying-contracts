@@ -37,26 +37,14 @@ This requires a trusted signer that controls approval independently of the propo
 
 ## Try it
 
-With [Elan](https://lean-lang.org/install/) or Lean 4.36.0, run the same code against two policies.
+With [Lean, Kubo and Foundry](IPFS.md#run-the-whole-exchange-locally), run the same contracts against two rules on a private network.
 
 ```sh
-git clone https://github.com/johba37/proof-carrying-contracts.git
-cd proof-carrying-contracts
-./pcc exit 48
-./pcc exit 0
+./tools/examples ipfs --hours 48
+./tools/examples ipfs --hours 0
 ```
 
-To check a single runtime, give the checker an independent copy of the bytes. This example uses [Foundry](https://getfoundry.sh/) to rebuild them.
-
-```sh
-./pcc build DelayedExit > delayed.hex
-./pcc exit 48 delayed.hex
-./pcc test
-```
-
-The exit demo bundles proofs for three exact runtimes. For a single file, the CLI returns **PASS** (0) for a proof, **FAIL** (1) for a proven violation and **UNKNOWN** (2) for unrecognized bytes. The test suite also compares each deployed runtime with the bytes Lean checked.
-
-To [verify a deployed controller via IPFS](IPFS.md), the wallet can start with just the property CID and contract address.
+The demo builds a [Lean predicate](examples/wallet-rules/RightToExit.lean) for each deadline. Each developer supplies a proof or a refutation. The wallet checks the selected property CID against the deployed bytes. To try your own implementation, follow the [StrictExit example](examples/strict-exit/).
 
 ## What the developer proves
 
@@ -64,7 +52,7 @@ The [shared Lean property](portable/ExitModel.lean#L100-L129) asks whether, from
 
 - [Immediate and delayed proofs](demo/Exit.lean#L82-L122) cover existing requests too. The owner can replace an old request and start a fresh timer.
 - [Vendor veto proof](demo/Exit.lean#L125-L140) covers every finite sequence of calls without the vendor.
-- [The checker](demo/Exit.lean#L220-L236) binds each verdict to the exact runtime and the user's waiting period.
+- [The checker](portable/Verify.lean) binds each verdict to the exact runtime and the user's waiting period.
 
 ### What counts as a switch in this demo?
 

@@ -1,12 +1,12 @@
 """Publish an independent developer's exit proof to an unchanged wallet."""
 import argparse
-from hashlib import sha256
 from pathlib import Path
 import shutil
 import tempfile
 
-from chain import anvil, deploy, rpc
-from e2e import pcc, received, size
+from chain import build_and_run, deploy, rpc
+from e2e import publish_rule
+from flow import expect_proof, pcc, received, runtime_digest, size
 from install_wallet import ROOT, install, snapshot
 from local import run, swarm
 
@@ -31,7 +31,7 @@ def negative_tests(developer, publisher, prop, runtime):
     original = state()
     for label, declaration in [
         ("unrelated theorem", "theorem certificate : True := trivial"),
-        ("sorry", "theorem certificate : Exit.Policy Target.runtime Target.budget := by sorry"),
+        ("sorry", "theorem certificate : Target.property Target.runtime := by sorry"),
     ]:
         source = runtime.parent / "Invalid.lean"
         source.write_text(f"import Target\n{declaration}\n", encoding="utf-8")
@@ -43,15 +43,14 @@ def negative_tests(developer, publisher, prop, runtime):
 
 def exercise(wallet, publisher, project, negatives):
     verifier = wallet / "pcc"
-    with anvil(project) as url, swarm((publisher, "init", "--local"), publishers=2) as nodes:
+    with build_and_run(project) as url, swarm((publisher, "init", "--local"), publishers=2) as nodes:
         community, developer, client = nodes
         client["ETH_RPC_URL"] = url
         first = rpc(url, "eth_accounts")[1]
         address = deploy(url, project, "StrictExit", first, source="StrictExit.sol")
         runtime = project / "StrictExit.hex"
-        prop = pcc(community, publisher, "publish", "property", "48")
-        if prop != pcc(client, verifier, "id", "48"):
-            raise RuntimeError("The wallet and developer target different properties")
+        prop, snapshot = publish_rule(community)
+        print(f"Catalog {snapshot}")
         if negatives:
             negative_tests(developer, publisher, prop, runtime)
 
@@ -69,9 +68,7 @@ def exercise(wallet, publisher, project, negatives):
         result = pcc(client, verifier, "check", prop, address)
         print(result)
         # Compare evidence only after the wallet discovers and verifies it.
-        digest = sha256(bytes.fromhex(runtime.read_text())).hexdigest()
-        if result.split() != ["PASS", f"block={block}", f"proof={proof}", f"runtime_sha256={digest}"]:
-            raise RuntimeError("The wallet did not verify the expected proof and runtime")
+        expect_proof(result, "PASS", block, proof, runtime_digest(runtime), url=url)
         delta = received(client) - before
         if delta < size(developer, proof):
             raise RuntimeError("Expected the wallet to retrieve the proof via Bitswap")
@@ -79,7 +76,7 @@ def exercise(wallet, publisher, project, negatives):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="./pcc demo external", description=__doc__, allow_abbrev=False)
+    parser = argparse.ArgumentParser(prog="./tools/examples external", description=__doc__, allow_abbrev=False)
     parser.add_argument("--negative-tests", action="store_true", help="Also compile two invalid proof attempts")
     parser.add_argument("--wallet-dir", type=Path, help="Run an explicitly trusted, preinstalled wallet")
     args = parser.parse_args()
