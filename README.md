@@ -60,6 +60,10 @@ pcc check "$catalog/restore-both-keys" --runtime demo/runtime/Backdoor.hex    # 
 
 The [rule](examples/restore/) checks all eight combinations of three approval flags for these two compiled policies. It assumes the approvals have already been authenticated.
 
+For a [full recovery exercise](examples/recovery/), run `./tools/examples recovery`. It restores a test signer, checks three CREATE2 addresses before and after deployment, then tries signed ETH transfers. Two accounts have identical code. Only one of them allows a second signer.
+
+[Verify once and evaluate offline](docs/runtime.md) with `pcc prepare` and `pcc evaluate`. A wallet can reuse a checked predicate across deployments without running Lean during recovery.
+
 ## 2. Right to exit
 
 Can the owner switch implementations within 48 hours if the vendor disappears?

@@ -42,7 +42,7 @@ def version():
     pin = (base / "lean-toolchain").read_text().strip()
     digest = sha256()
     for path in ("cli.py", "portable/modules.py", "distribution/verifier.py", "portable/pcc", "portable/Verify.lean",
-                 "portable/Predicate.lean", *identity.SOURCES):
+                 "portable/Predicate.lean", "distribution/predicate.py", "distribution/inputs.py", *identity.SOURCES):
         digest.update(sha256((base / path).read_bytes()).digest())
     return f"PCC preview {digest.hexdigest()[:12]} ({pin})"
 

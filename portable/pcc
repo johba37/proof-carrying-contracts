@@ -12,7 +12,7 @@ case "$action" in
     link-check|link-validate) [ "$#" -eq 2 ] || exit 2 ;;
     inspect) [ "$#" -eq 2 ] || [ "$#" -eq 3 ] || exit 2 ;;
     verify) [ "$#" -ge 4 ] && [ "$#" -le 12 ] || exit 2 ;;
-    validate) [ "$#" -eq 4 ] || exit 2 ;;
+    validate|prepare) [ "$#" -eq 4 ] || exit 2 ;;
     *) echo "Usage: portable/pcc inspect predicate.expr [NAME] OR portable/pcc verify predicate.expr runtime.hex evidence.pcc [values...]" >&2
        exit 2 ;;
 esac
@@ -39,6 +39,7 @@ export LEAN_PATH="$scratch"
 python3 -IB "$root/modules.py" "$scratch" || exit 2
 result=$(ulimit -t 35 && ulimit -v 6291456 && lean -M 3072 -j1 -s 65536 --run "$root/Verify.lean" "$model" "$@") || exit 2
 case "$action:$result" in
+    prepare:PROGRAM\ ?*) printf '%s\n' "$result" ;;
     inspect:?*) printf '%s\n' "$result" ;;
     validate:CHECKED|link-validate:CHECKED) echo CHECKED ;;
     link-check:*) printf '%s\n' "$result" ;;

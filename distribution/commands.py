@@ -50,10 +50,9 @@ class Parser(argparse.ArgumentParser):
 
 def introduction(topics):
     lines = ["PCC  ·  Proof-carrying contracts", PURPOSE, "",
-             "Usage  pcc COMMAND [OPTIONS]", "",
+             "Usage  pcc COMMAND [OPTIONS]",
              "  pcc list                                Browse offline",
-             "  pcc help tutorial                       Prove a rule offline",
-             "  pcc show winterlock.app/right-to-exit   Read a rule online", ""]
+             "  pcc help tutorial                       Prove a rule offline", ""]
     for name, parser in topics.items():
         if " " not in name:
             lines.append(f"  {name:<10} {parser.summary}")
@@ -141,6 +140,28 @@ def make_parser():
                        help="Public input in decimal or 0x hex. Repeat for distinct names")
     check.add_argument("--also", action="append", default=[], metavar="ADDRESS",
                        help="Repeat for matching deployments, up to 100 addresses in total")
+
+    prep = add("prepare", "Verify a proof once and save a runtime predicate",
+               "Check a standalone scalar proof with Lean. Supports decide over equality, "
+               "inequality, AND and OR on inputs and zero. Write a new JSON file and print "
+               "its CID. Keep this CID in trusted wallet configuration for pcc evaluate.",
+               "pcc prepare sole-signer account.hex --proof account.pcc --out guard.json")
+    prep.add_argument("property", metavar="PROPERTY", help=PROPERTY)
+    prep.add_argument("runtime", type=Path, metavar="RUNTIME", help="File containing deployed runtime hex")
+    prep.add_argument("--proof", metavar="CID_OR_FILE", help="Proof CID or file. Default searches IPFS")
+    prep.add_argument("--out", type=Path, required=True, metavar="FILE", help="New predicate file")
+
+    evaluate = add("evaluate", "Run a pinned predicate offline without Lean",
+                   "Supply the CID from your own pcc prepare run or trusted build. Never take "
+                   "the CID from an untrusted file provider. Supply each named input yourself. "
+                   "This command assumes you authenticated the observations. " + EXITS,
+                   'pcc evaluate rule.json code.hex --expect "$pin" --input storage:0=42',
+                   usage=["FILE RUNTIME --expect CID --input SOURCE=VALUE ..."])
+    evaluate.add_argument("file", type=Path, metavar="FILE", help="Prepared JSON predicate")
+    evaluate.add_argument("runtime", type=Path, metavar="RUNTIME", help="File containing deployed runtime hex")
+    evaluate.add_argument("--expect", required=True, metavar="CID", help="Trusted prepared predicate CID")
+    evaluate.add_argument("--input", action="append", required=True, metavar="SOURCE=VALUE",
+                          help="Repeat for each input in the file, using decimal or hex")
 
     init = add("init", "Create a local project or a dedicated IPFS node",
                "In a new directory, create pcc.toml and SizeLimit.lean. Edit the rule, "

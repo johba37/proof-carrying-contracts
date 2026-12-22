@@ -6,7 +6,7 @@ import shutil
 ROOT = Path(__file__).resolve().parents[1]
 VERIFIER = (
     "distribution/composition.py", "distribution/content.py", "distribution/identity.py",
-    "distribution/inputs.py", "distribution/models.py", "distribution/verifier.py",
+    "distribution/inputs.py", "distribution/models.py", "distribution/verifier.py", "distribution/predicate.py",
     "portable/modules.py", "portable/runtime.py", "lean-toolchain", "demo/Bytecode.lean",
     "portable/ExitModel.lean", "portable/Predicate.lean", "portable/pcc", "portable/Verify.lean",
 )

@@ -36,6 +36,10 @@ def render():
     paragraph("Evidence", "A proof or refutation about specific runtime bytes. PCC retrieves candidates "
               "from IPFS or reads a local proof, then checks the evidence locally with Lean. "
               "CHECKED means the certificate was accepted. Use pcc check for a verdict.")
+    paragraph("Prepared predicate", "Run pcc prepare at build time to check a reusable scalar proof and "
+              "its extracted program with Lean. Store the printed file CID independently in trusted "
+              "configuration. At runtime pcc evaluate checks that CID and the runtime bytes, then uses "
+              "the named observations you supply. Authenticate these observations separately.")
     lines.append(".SH PROPERTY REFERENCES")
     paragraph("DOMAIN/NAME", "Look up the current DNSLink or ENS catalog and read a rule via IPFS. "
               "Browsing can show an unsigned DNS answer with a warning. Checking and pinning by DNS require DNSSEC.")

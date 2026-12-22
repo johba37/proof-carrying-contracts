@@ -9,6 +9,8 @@ The [wallet rule](RequireBoth.lean) asks whether `canWithdraw` returns **exactly
 | `PhoneFirst` | PASS | [Proof](PhoneFirst.lean) by checking all eight inputs |
 | `Backdoor` | FAIL | [Refutation](Backdoor.lean) with phone false, laptop false, admin true |
 
+For a separate rule covering a single recovered signer, [try the CREATE2 exercise](../recovery/). It reads authenticated storage and tests signed payments on a local chain.
+
 ## Check the runtime bytes
 
 From the repository root, use a Kubo node with access to the [published property and proofs](../../IPFS.md). The wallet needs the property CID and its own copy of the runtime bytes.

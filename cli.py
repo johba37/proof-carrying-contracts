@@ -10,7 +10,7 @@ import zlib
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 from distribution import catalog, composition, domains, inputs, ipfs, models, project, property_dag, resolver, verifier
-from distribution import bundle, commands, display, lean_env, library, proving
+from distribution import bundle, commands, display, lean_env, library, predicate, proving
 from distribution.display import progress
 from distribution.catalog import canonical
 from distribution.composition import MAX_PROOF
@@ -59,6 +59,68 @@ def publish_proof(prop, path, trusted_source, using=None):
     proof = publish("proof", block)
     ipfs.announce(prop, sha256(code).hexdigest(), proof)
     return proof
+
+
+def proof_source(parser, proof):
+    if proof == "":
+        parser.error("Empty --proof argument. Supply a local .pcc file or raw proof CID")
+    if proof is None or ipfs.valid(proof):
+        return proof
+    if ipfs.valid(proof, ipfs.DAG):
+        parser.error("Expected a raw proof CID or a local .pcc file")
+    source = Path(proof)
+    if not source.is_file():
+        raise ValueError(f"No proof file at {source}. Supply a local .pcc file or raw proof CID")
+    with source.open("rb") as stream:
+        block = stream.read(ipfs.MAX_BLOCK + 1)
+    if not block or len(block) > ipfs.MAX_BLOCK:
+        raise ValueError("Empty proof file or block exceeds 1 MiB")
+    return block
+
+
+def prepare(args, parser):
+    if args.out.exists() or args.out.is_symlink():
+        raise ValueError(f"Refusing to overwrite {args.out}")
+    proof = proof_source(parser, args.proof)
+    code = read_runtime(args.runtime)
+    prop, local = resolve(args.property)
+    rule = read_rule(prop, local)
+    paths, names = inputs.split(inputs.names(rule))
+    if paths or not names:
+        raise ValueError("Preparation requires a single runtime and scalar inputs. Use pcc check instead")
+    progress("Checking the proof and extracted predicate with Lean…")
+    for claims in resolver.resolve(prop, rule, (code,), proof):
+        if len(claims) != 1:
+            continue
+        try:
+            packet = verifier.prepare(prop, code, claims[0])
+        except (ValueError, zlib.error):
+            if proof is not None:
+                raise
+            continue
+        with args.out.open("xb") as target:
+            target.write(packet)
+        progress(f"Saved {args.out} for {prop}. Keep the printed CID for pcc evaluate --expect.")
+        print(ipfs.cid(packet))
+        return
+    raise ValueError("No supported proof verified. Try pcc check or supply --proof CID_OR_FILE")
+
+
+def evaluate(args, parser):
+    observed = {}
+    for pair in args.input:
+        name, sep, value = pair.partition("=")
+        if not sep or not name or name in observed:
+            parser.error("Supply each --input SOURCE=VALUE exactly once")
+        try:
+            observed[name] = inputs.uint256(value)
+        except ValueError as err:
+            parser.error(str(err))
+    with args.file.open("rb") as stream:
+        packet = stream.read(predicate.MAX_BYTES + 1)
+    result = predicate.evaluate(packet, args.expect, read_runtime(args.runtime), observed)
+    print(result["verdict"], result.get("reason") or result.get("property"))
+    return ("PASS", "FAIL", "UNKNOWN").index(result["verdict"])
 
 
 def check_batch(prop, targets, proof_cid, wallet, local=None):
@@ -362,6 +424,10 @@ def main():
     elif args.cmd == "env":
         progress("Loading installed Lean models…")
         return lean_env.run([args.tool, args.source])
+    elif args.cmd == "prepare":
+        prepare(args, parser)
+    elif args.cmd == "evaluate":
+        return evaluate(args, parser)
     elif args.cmd == "prove":
         if args.init is not None and args.out is not None:
             parser.error("--out requires --lean. Use --init FILE.lean for a new template.")
@@ -455,19 +521,7 @@ def main():
             if args.proof is not None:
                 parser.error("--proof requires a single property")
             return check_all(args.catalog if whole else ref, target, wallet)
-        proof = args.proof
-        if proof == "":
-            parser.error("Empty --proof argument. Supply a local .pcc file or raw proof CID")
-        if proof is not None and not ipfs.valid(proof):
-            if ipfs.valid(proof, ipfs.DAG):
-                parser.error("Expected a raw proof CID or a local .pcc file")
-            source = Path(proof)
-            if not source.is_file():
-                raise ValueError(f"No proof file at {source}. Supply a local .pcc file or raw proof CID")
-            with source.open("rb") as stream:
-                proof = stream.read(ipfs.MAX_BLOCK + 1)
-            if not proof or len(proof) > ipfs.MAX_BLOCK:
-                raise ValueError("Empty proof file or block exceeds 1 MiB")
+        proof = proof_source(parser, args.proof)
         if args.runtime is not None and not args.runtime.is_file():
             raise ValueError(f"Runtime file {args.runtime} does not exist. Supply deployed bytecode as hex")
         prop, local = resolve(ref)
@@ -486,7 +540,7 @@ if __name__ == "__main__":
         progress("Cancelled.")
         sys.exit(130)
     except ERRORS as err:
-        checking = sys.argv[1:2] == ["check"]
+        checking = sys.argv[1:2] in (["check"], ["evaluate"])
         err = error_message(err)
         if checking and "--json" in sys.argv[2:]:
             print(canonical(dict(verdict="UNKNOWN", reason=str(err))).decode())

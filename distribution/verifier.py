@@ -7,7 +7,7 @@ import tempfile
 import zlib
 
 from portable.runtime import MAX_RUNTIME
-from . import composition, identity, inputs, models
+from . import composition, identity, inputs, models, predicate
 
 MAX_BATCH = 100
 CHECKER = identity.ROOT / "portable/pcc"
@@ -21,13 +21,37 @@ class Claim:
     proof: bytes
 
 
-def _single(work, rule, code, raw, values):
+def _replay(work, action, rule, code, raw, values=()):
     predicate, source, evidence = work / "predicate.expr", work / "code.hex", work / "evidence.pcc"
     predicate.write_bytes(rule)
     source.write_text(code.hex())
     evidence.write_bytes(raw)
-    proc = subprocess.run([CHECKER, "verify", predicate, source, evidence, *map(str, values)],
+    return subprocess.run([CHECKER, action, predicate, source, evidence, *map(str, values)],
                           capture_output=True, timeout=240)
+
+
+def prepare(prop, code, claim):
+    """Check a standalone scalar theorem and its extracted program once."""
+    if (type(code) is not bytes or not 1 <= len(code) <= MAX_RUNTIME
+            or claim.positions != (0,) or type(claim.rule) is not bytes
+            or type(claim.proof) is not bytes or len(claim.proof) > 1 << 20
+            or identity.property_id(claim.rule) != prop):
+        raise ValueError("Expected a standalone claim for the selected property and runtime")
+    paths, names = inputs.split(inputs.names(claim.rule))
+    if paths or not names:
+        raise ValueError("Preparation requires a single runtime and scalar inputs")
+    identity.check_installation()
+    raw = composition.unpack(claim.proof)
+    with tempfile.TemporaryDirectory() as tmp:
+        proc = _replay(Path(tmp), "prepare", claim.rule, code, raw)
+    if proc.returncode or not proc.stdout.startswith(b"PROGRAM ") or not proc.stdout.endswith(b"\n"):
+        raise ValueError("Lean could not prepare this proof. Check the runtime and supported comparisons")
+    program = proc.stdout[8:-1].decode("ascii")
+    return predicate._package(prop, code, names, claim.proof, program)
+
+
+def _single(work, rule, code, raw, values):
+    proc = _replay(work, "verify", rule, code, raw, values)
     # A compiler error can also exit 1. Only a checked refutation yields FAIL.
     return {(0, b"PASS\n"): (0,), (1, b"FAIL\n"): (1,)}.get((proc.returncode, proc.stdout))
 

@@ -6,6 +6,7 @@ From the checkout, run `./tools/examples --help` for the full list. Try the [off
 
 ## Wallet checks
 
+- [Recovery](../examples/recovery/) checks CREATE2 predictions and storage proofs against signed transfers on Anvil.
 - [StrictExit](../examples/strict-exit/) supplies its own proof to an unchanged wallet.
 - [Owner checks](../examples/owner-check/) reuse a proof when the owner changes in storage.
 - [Composition](../examples/composition/) checks 100 proxies with the same pair of runtimes.

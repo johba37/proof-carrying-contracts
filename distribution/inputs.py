@@ -56,6 +56,12 @@ def split(sources):
     return tuple(name[5:] for name in sources[:n]), sources[n:]
 
 
+def uint256(text):
+    if re.fullmatch(r"0x[0-9a-fA-F]{1,64}", text):
+        return int(text, 16)
+    return _decimal(text)
+
+
 def wallet_values(items: list[str]) -> dict[str, int]:
     """Parse local --input NAME=VALUE flags. Hex permits leading zeroes."""
     wallet = {}
@@ -64,10 +70,7 @@ def wallet_values(items: list[str]) -> dict[str, int]:
         validate_name(label)
         if not sep or label in wallet:
             raise ValueError("Supply each --input NAME=VALUE exactly once")
-        if re.fullmatch(r"0x[0-9a-fA-F]{1,64}", text):
-            wallet[label] = int(text, 16)
-        else:
-            wallet[label] = _decimal(text)
+        wallet[label] = uint256(text)
     return wallet
 
 

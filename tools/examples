@@ -14,6 +14,7 @@ Offline
 
 Private IPFS and Anvil
   ipfs [--hours 0|48] [--wallet-dir DIR]
+  recovery [--out DIR]            Check CREATE2 accounts before and after deployment (uv)
   composition                     Compose proxy and implementation proofs
   graph                           Check nested proofs with shared dependencies
   inputs                          Reuse one proof across owner changes
@@ -35,6 +36,9 @@ HELP
 
 case "${1:-}" in
     ''|-h|--help) usage; exit 0 ;;
+    recovery)
+        shift
+        exec uv run --no-project --script "$root/integration/recovery_flow.py" "$@" ;;
     quickstart) script=quickstart.py ;;
     ipfs) script=e2e.py ;;
     inputs) script=inputs_flow.py ;;
