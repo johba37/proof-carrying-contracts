@@ -1,7 +1,0 @@
-#!/bin/sh
-set -eu
-root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-PATH="$PATH:$HOME/.elan/bin:$HOME/.foundry/bin"
-ELAN_TOOLCHAIN="$(cat "$root/lean-toolchain")"
-export ELAN_TOOLCHAIN
-exec python3 -IB "$root/distribution/cli.py" "$@"

@@ -1,7 +1,0 @@
-#!/bin/sh
-set -eu
-if [ "$#" -lt 2 ]; then
-    echo "Usage: portable/author Name.lean output.expr [inputs...]" >&2
-    exit 2
-fi
-exec "$(dirname "$0")/export" --author "$@"

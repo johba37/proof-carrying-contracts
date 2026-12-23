@@ -1,5 +1,7 @@
 # Who can approve a payment?
 
+[Proof-carrying contracts](../README.md)
+
 **Can a wallet accept a new account implementation without a software update?**
 
 Imagine your account uses two keys, one on your phone and one on your laptop. When you restore it, your wallet finds unfamiliar code. How can it tell whether that code requires both keys to approve every payment?
@@ -21,7 +23,7 @@ sequenceDiagram
 
 ## Try the demo
 
-Run `./tools/examples payments` with [Elan](https://lean-lang.org/install/) or Lean 4.36.0. The demo uses local bytecode to check one function, `canWithdraw`. Its three inputs say whether the phone, laptop and admin each approved the same payment.
+Run `./demo/run payments` with [Elan](https://lean-lang.org/install/) or Lean 4.36.0. The demo uses local bytecode to check one function, `canWithdraw`. Its three inputs say whether the phone, laptop and admin each approved the same payment.
 
 | Solidity implementation | Wallet decision |
 | --- | --- |
@@ -37,18 +39,18 @@ The first two implementations check the approvals in a different order. They com
 `require-both-keys` means **allow a payment exactly when the phone and laptop keys both approve it**. An admin can neither substitute for a missing approval nor veto a valid payment.
 
 ```sh
-./tools/examples property require-both-keys
+./demo/run property require-both-keys
 ```
 
 This prints the expected answer for all eight combinations of phone, laptop and admin approval. The [wallet theorem](../demo/Demo.lean#L104) shows why the same check works for any certified implementation.
 
 ## The account developer supplies a certificate
 
-Suppose you wrote `LaptopFirst`. Build it with [Foundry](https://getfoundry.sh/) and generate the certificate with the same CLI.
+Suppose you wrote `LaptopFirst`. Build it with [Foundry](https://getfoundry.sh/) and generate the certificate with the same script.
 
 ```sh
-./tools/examples build LaptopFirst > LaptopFirst.hex
-./tools/examples prove require-both-keys LaptopFirst.hex LaptopFirst.pcc
+./demo/run build LaptopFirst > LaptopFirst.hex
+./demo/run prove require-both-keys LaptopFirst.hex LaptopFirst.pcc
 ```
 
 Share `LaptopFirst.pcc`. It contains the format identifier, runtime bytecode and eight answers. To try your own implementation, put the Solidity file in `demo/src/` and use its contract name in the build command.
@@ -58,7 +60,7 @@ Share `LaptopFirst.pcc`. It contains the format identifier, runtime bytecode and
 The wallet brings its own copy of the deployed code. The [Lean checker](../demo/Demo.lean#L131) matches the bytes, replays all eight calls and compares the results with the wallet's rule.
 
 ```sh
-./tools/examples verify require-both-keys demo/runtime/LaptopFirst.hex LaptopFirst.pcc
+./demo/run verify require-both-keys demo/runtime/LaptopFirst.hex LaptopFirst.pcc
 ```
 
 Try the same command with `require-phone`. The wallet now expects the phone alone to suffice. LaptopFirst refuses that payment, so the checker shows the exact input where they disagree.

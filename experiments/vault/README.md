@@ -1,6 +1,6 @@
 # Who can empty a 30-byte vault?
 
-[More examples](../../docs/examples.md)
+[Proof-carrying contracts](../../README.md)
 
 **A recovery registry can list your key while the contract still lets someone else withdraw. How can a wallet tell?**
 

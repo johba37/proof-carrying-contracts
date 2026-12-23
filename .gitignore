@@ -1,14 +1,5 @@
+/demo/cache/
+/demo/out/
 /experiments/vault/.lake/
-/experiments/vault/lake-packages/
 /experiments/vault/exports/
 /experiments/vault/sweep/
-/exports/
-__pycache__/
-*.olean
-*.olean.*
-*.ilean
-*.ir
-*.trace
-/demo/out/
-/demo/cache/
-.pcc-build.json
