@@ -5,7 +5,7 @@ open Demo (Code)
 
 def immediate := runtime% "runtime/ImmediateExit.hex"
 def delayed := runtime% "runtime/DelayedExit.hex"
-def veto := runtime% "runtime/VendorVeto.hex"
+def vendorApproved := runtime% "runtime/VendorApprovedExit.hex"
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 2400000
@@ -31,8 +31,8 @@ theorem delayed_raw (s : State) (c : Call) :
       else if flag (c.time - s.since < (172800 : Word)) ≠ 0 then some s
       else some {s with active := c.target, pending := 0} := by rfl
 
-theorem veto_raw (s : State) (c : Call) :
-    run veto s c =
+theorem vendorApproved_raw (s : State) (c : Call) :
+    run vendorApproved s c =
       if c.value ≠ 0 then some s
       else if flag (c.size = 0) ≠ 0 then some s
       else if flag (c.sender = s.vendor) ≠ 0 then some {s with pending := c.target}
@@ -122,9 +122,9 @@ theorem delayed_exit {budget : Word} (ok : waitSeconds ≤ budget.toNat) :
     · exact ⟨_, rfl, Or.inl ⟨rfl, rfl⟩⟩
 
 -- With no prior consent, even arbitrarily many retries cannot help.
-theorem veto_stuck {s : State} (empty : s.pending = 0) (c : Call)
-    (silent : c.sender ≠ s.vendor) : run veto s c = some s := by
-  rw [veto_raw]
+theorem vendorApproved_stuck {s : State} (empty : s.pending = 0) (c : Call)
+    (silent : c.sender ≠ s.vendor) : run vendorApproved s c = some s := by
+  rw [vendorApproved_raw]
   simp only [flag_true, sub_ne, ite_eq_right silent, empty]
   by_cases z : c.target = 0
   · simp only [ite_eq_left z, ite_self]
@@ -132,11 +132,11 @@ theorem veto_stuck {s : State} (empty : s.pending = 0) (c : Call)
 
 theorem vendor_can_block {s : State} (empty : s.pending = 0)
     (calls : List Call) (silent : ∀ c ∈ calls, c.sender ≠ s.vendor) :
-    trace veto s calls = some s := by
+    trace vendorApproved s calls = some s := by
   induction calls with
   | nil => rfl
   | cons c cs ih =>
-    rw [trace, veto_stuck empty c (silent c (by simp))]
+    rw [trace, vendorApproved_stuck empty c (silent c (by simp))]
     exact ih fun a ha => silent a (by simp [ha])
 
 -- One valid initial state is enough to disprove a universal guarantee.
@@ -164,9 +164,9 @@ theorem missed_deadline {code : Code} {budget : Word} {mid : State}
   cases Option.some.inj step'
   exact stuck done
 
-theorem veto_fails (budget : Word) : ¬ ExitWithin veto budget := by
-  have stay (t : Word) : run veto initial (request initial.owner replacement t) = some initial :=
-    veto_stuck rfl _ (by change initial.owner ≠ initial.vendor; decide)
+theorem vendorApproved_fails (budget : Word) : ¬ ExitWithin vendorApproved budget := by
+  have stay (t : Word) : run vendorApproved initial (request initial.owner replacement t) = some initial :=
+    vendorApproved_stuck rfl _ (by change initial.owner ≠ initial.vendor; decide)
   exact missed_deadline (stay 0) rfl (stay budget)
 
 theorem delayed_minimum {budget : Word} (early : budget.toNat < waitSeconds) :
@@ -181,7 +181,7 @@ theorem delayed_minimum {budget : Word} (early : budget.toNat < waitSeconds) :
   simp [request, Call.target, replacement]
 
 -- A cooperative vendor can make a single demonstration look successful.
-example : trace veto initial [request initial.vendor replacement 0,
+example : trace vendorApproved initial [request initial.vendor replacement 0,
     request initial.owner replacement 0] = some {initial with active := replacement} := by rfl
 
 theorem immediate_time : PreservesTime immediate := by
@@ -209,7 +209,7 @@ theorem delayed_fail (b : Word) (early : decide (b.toNat < waitSeconds) = true) 
     ¬ Policy delayed b :=
   fun p => delayed_minimum (of_decide_eq_true early) p.1
 
-theorem veto_fail (b : Word) : ¬ Policy veto b :=
-  fun p => veto_fails b p.1
+theorem vendorApproved_fail (b : Word) : ¬ Policy vendorApproved b :=
+  fun p => vendorApproved_fails b p.1
 
 end Exit

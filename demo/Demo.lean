@@ -145,8 +145,8 @@ def replay (code : Code) (text : String) : Option (Certificate code) := do
 
 -- Example evidence. A supplied certificate takes precedence over this cache.
 def lookup (code : Code) : Option (Certificate code) :=
-  [include_str "runtime/Simple.pcc", include_str "runtime/PhoneFirst.pcc",
-    include_str "runtime/Backdoor.pcc"].findSome? (replay code)
+  [include_str "runtime/OneKeyPolicy.pcc", include_str "runtime/TwoKeyPolicy.pcc",
+    include_str "runtime/TwoKeyOrAdminPolicy.pcc"].findSome? (replay code)
 
 def encode (hex : String) (code : Code) : Option String := do
   let hex := hex.trimAscii.toString
@@ -205,19 +205,19 @@ def property (rule : Requirement) : IO UInt32 := do
 
 def demo : IO UInt32 := do
   IO.println "Wallet rule: phone and laptop must approve the same payment."
-  let laptopFirstHex := (include_str "runtime/LaptopFirst.hex").trimAscii.toString
-  let laptopFirst := parse laptopFirstHex
-  let some phoneFirst := lookup (parse (include_str "runtime/PhoneFirst.hex"))
-    | return ← unknown "Missing PhoneFirst certificate."
-  let some backdoor := lookup (parse (include_str "runtime/Backdoor.hex"))
-    | return ← unknown "Missing Backdoor certificate."
-  let x ← report "PhoneFirst" .requireBothKeys phoneFirst
-  if (lookup laptopFirst).isSome then return ← unknown "Expected a new implementation."
-  IO.println "UNKNOWN  LaptopFirst  Waiting for a certificate."
-  let some proof := encode laptopFirstHex laptopFirst | return ← unknown "Could not evaluate LaptopFirst."
-  let some cert := replay laptopFirst proof | return ← unknown "Could not check LaptopFirst."
-  let y ← report "LaptopFirst (developer certificate)" .requireBothKeys cert
-  let z ← report "Backdoor" .requireBothKeys backdoor
+  let reorderedTwoKeyPolicyHex := (include_str "runtime/ReorderedTwoKeyPolicy.hex").trimAscii.toString
+  let reorderedTwoKeyPolicy := parse reorderedTwoKeyPolicyHex
+  let some twoKeyPolicy := lookup (parse (include_str "runtime/TwoKeyPolicy.hex"))
+    | return ← unknown "Missing TwoKeyPolicy certificate."
+  let some twoKeyOrAdminPolicy := lookup (parse (include_str "runtime/TwoKeyOrAdminPolicy.hex"))
+    | return ← unknown "Missing TwoKeyOrAdminPolicy certificate."
+  let x ← report "TwoKeyPolicy" .requireBothKeys twoKeyPolicy
+  if (lookup reorderedTwoKeyPolicy).isSome then return ← unknown "Expected a new implementation."
+  IO.println "UNKNOWN  ReorderedTwoKeyPolicy  Waiting for a certificate."
+  let some proof := encode reorderedTwoKeyPolicyHex reorderedTwoKeyPolicy | return ← unknown "Could not evaluate ReorderedTwoKeyPolicy."
+  let some cert := replay reorderedTwoKeyPolicy proof | return ← unknown "Could not check ReorderedTwoKeyPolicy."
+  let y ← report "ReorderedTwoKeyPolicy (developer certificate)" .requireBothKeys cert
+  let z ← report "TwoKeyOrAdminPolicy" .requireBothKeys twoKeyOrAdminPolicy
   return if (x, y, z) == (0, 0, 1) then 0 else 1
 
 end Demo

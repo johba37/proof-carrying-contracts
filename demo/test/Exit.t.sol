@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: CC0-1.0
 pragma solidity 0.8.33;
 
-import {ImmediateExit, DelayedExit, VendorVeto} from "../src/Exit.sol";
-import {Policy, PhoneFirst, Simple} from "../src/Policies.sol";
-import {LaptopFirst} from "../src/LaptopFirst.sol";
+import {ImmediateExit, DelayedExit, VendorApprovedExit} from "../src/Exit.sol";
+import {Policy, TwoKeyPolicy, OneKeyPolicy} from "../src/Policies.sol";
+import {ReorderedTwoKeyPolicy} from "../src/ReorderedTwoKeyPolicy.sol";
 
 interface ExitVm {
     function readFile(string calldata path) external view returns (string memory);
@@ -22,8 +22,8 @@ contract ExitTest {
 
     function setUp() public {
         vm.warp(START);
-        first = address(new PhoneFirst());
-        next = address(new Simple());
+        first = address(new TwoKeyPolicy());
+        next = address(new OneKeyPolicy());
     }
 
     function checkRuntime(address deployed, string memory name) private view {
@@ -47,7 +47,7 @@ contract ExitTest {
     function testExactExitRuntimes() public {
         checkRuntime(address(new ImmediateExit(first)), "ImmediateExit");
         checkRuntime(address(new DelayedExit(first)), "DelayedExit");
-        checkRuntime(address(new VendorVeto(first, VENDOR)), "VendorVeto");
+        checkRuntime(address(new VendorApprovedExit(first, VENDOR)), "VendorApprovedExit");
     }
 
     function testImmediateOwnerSwitchChangesSelectedPolicy() public {
@@ -80,7 +80,7 @@ contract ExitTest {
 
     function testReplacingPendingTargetRestartsDelay() public {
         address controller = address(new DelayedExit(first));
-        address replacement = address(new LaptopFirst());
+        address replacement = address(new ReorderedTwoKeyPolicy());
         require(request(controller, next));
         vm.warp(START + 24 hours);
         require(request(controller, replacement));
@@ -95,7 +95,7 @@ contract ExitTest {
     }
 
     function testVendorConsentIsTargetSpecificAndSingleUse() public {
-        address controller = address(new VendorVeto(first, VENDOR));
+        address controller = address(new VendorApprovedExit(first, VENDOR));
         require(!request(controller, next));
         vm.warp(START + 365 days);
         vm.prank(OUTSIDER);
@@ -104,7 +104,7 @@ contract ExitTest {
         vm.prank(VENDOR);
         require(request(controller, next));
         require(active(controller) == first);
-        require(!request(controller, address(new LaptopFirst())));
+        require(!request(controller, address(new ReorderedTwoKeyPolicy())));
         vm.prank(OUTSIDER);
         require(!request(controller, next));
         require(active(controller) == first);
@@ -114,7 +114,7 @@ contract ExitTest {
     }
 
     function testVendorCanWithdrawConsentBeforeOwnerActs() public {
-        address controller = address(new VendorVeto(first, VENDOR));
+        address controller = address(new VendorApprovedExit(first, VENDOR));
         vm.prank(VENDOR);
         require(request(controller, next));
         vm.prank(VENDOR);

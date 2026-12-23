@@ -44,13 +44,13 @@ If you write Solidity, read a rule as a Foundry invariant with two differences. 
 
 | Contract | What the code does | `restore-both-keys`: every payment needs both keys | `right-to-exit`: the owner can switch the implementation within 48 hours |
 | --- | --- | --- | --- |
-| [PhoneFirst](demo/src/Policies.sol) | `return phone && laptop;` | **PASS** | |
-| [Backdoor](demo/src/Policies.sol) | `return (phone && laptop) \|\| admin;` | **FAIL**: the admin can pay alone | |
+| [TwoKeyPolicy](demo/src/Policies.sol) | `return phone && laptop;` | **PASS** | |
+| [TwoKeyOrAdminPolicy](demo/src/Policies.sol) | `return (phone && laptop) \|\| admin;` | **FAIL**: the admin can pay alone | |
 | [ImmediateExit](demo/src/Exit.sol) | The owner switches in one call. | | **PASS** |
 | [DelayedExit](demo/src/Exit.sol) | The owner requests a switch, waits 48 hours and confirms. | | UNKNOWN: no proof published |
-| [VendorVeto](demo/src/Exit.sol) | The vendor must approve the owner's choice first. | | **FAIL**: if the vendor stays silent, the owner is stuck |
+| [VendorApprovedExit](demo/src/Exit.sol) | The vendor must approve the owner's choice first. | | **FAIL**: if the vendor stays silent, the owner is stuck |
 
-PhoneFirst and Backdoor implement the same Solidity interface, and a test that approves with both keys passes on both. The rule tells them apart.
+TwoKeyPolicy and TwoKeyOrAdminPolicy implement the same Solidity interface, and a test that approves with both keys passes on both. The rule tells them apart.
 
 An empty cell is UNKNOWN too, because nobody has published a proof for that pair. DelayedExit does meet the 48-hour rule, and `./demo/run test` proves it locally. The tool answers UNKNOWN until someone publishes that proof.
 
@@ -63,12 +63,12 @@ ethotype setup                     # once: downloads Lean, about 600 MB
 ethotype list winterlock.app                   # the published rules
 ethotype show winterlock.app/right-to-exit     # read a rule before you rely on it
 
-ethotype check winterlock.app/restore-both-keys --runtime demo/runtime/PhoneFirst.hex     # PASS
-ethotype check winterlock.app/restore-both-keys --runtime demo/runtime/Backdoor.hex       # FAIL
+ethotype check winterlock.app/restore-both-keys --runtime demo/runtime/TwoKeyPolicy.hex          # PASS
+ethotype check winterlock.app/restore-both-keys --runtime demo/runtime/TwoKeyOrAdminPolicy.hex   # FAIL
 
-ethotype check winterlock.app/right-to-exit --runtime demo/runtime/ImmediateExit.hex      # PASS
-ethotype check winterlock.app/right-to-exit --runtime demo/runtime/DelayedExit.hex        # UNKNOWN
-ethotype check winterlock.app/right-to-exit --runtime demo/runtime/VendorVeto.hex         # FAIL
+ethotype check winterlock.app/right-to-exit --runtime demo/runtime/ImmediateExit.hex             # PASS
+ethotype check winterlock.app/right-to-exit --runtime demo/runtime/DelayedExit.hex               # UNKNOWN
+ethotype check winterlock.app/right-to-exit --runtime demo/runtime/VendorApprovedExit.hex        # FAIL
 ```
 
 ### Check a deployed contract

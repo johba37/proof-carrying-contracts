@@ -7,19 +7,19 @@ interface Policy {
     function canWithdraw(bool phone, bool laptop, bool admin) external pure returns (bool);
 }
 
-contract Simple is Policy {
+contract OneKeyPolicy is Policy {
     function canWithdraw(bool phone, bool, bool) external pure returns (bool) {
         return phone;
     }
 }
 
-contract PhoneFirst is Policy {
+contract TwoKeyPolicy is Policy {
     function canWithdraw(bool phone, bool laptop, bool) external pure returns (bool) {
         return phone && laptop;
     }
 }
 
-contract Backdoor is Policy {
+contract TwoKeyOrAdminPolicy is Policy {
     function canWithdraw(bool phone, bool laptop, bool admin) external pure returns (bool) {
         return (phone && laptop) || admin;
     }

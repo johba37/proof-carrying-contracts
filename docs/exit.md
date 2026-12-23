@@ -16,9 +16,9 @@ All three [Solidity controllers](../demo/src/Exit.sol) can demonstrate a success
 | --- | :---: | :---: |
 | **ImmediateExit** · I choose a replacement and switch in one call. | **PASS** | **PASS** |
 | **DelayedExit** · I request a switch, wait 48 hours and confirm. | **PASS** | **FAIL** |
-| **VendorVeto** · The vendor must approve my choice first. | **FAIL** | **FAIL** |
+| **VendorApprovedExit** · The vendor must approve my choice first. | **FAIL** | **FAIL** |
 
-**VendorVeto** can pass a live demo if the vendor cooperates once. Lean proves that if there is no outstanding approval and the vendor stays silent, **no number of retries** can change the selected implementation.
+**VendorApprovedExit** can pass a live demo if the vendor cooperates once. Lean proves that if there is no outstanding approval and the vendor stays silent, **no number of retries** can change the selected implementation.
 
 ## Who enforces the rule?
 
@@ -66,7 +66,7 @@ To check a deployed contract against a published rule, use [Ethotype](https://gi
 The [shared Lean property](../demo/ExitModel.lean#L100-L129) asks whether, from **every valid starting state**, the owner can select **any different nonzero implementation address** and keep ownership. One owner call must suffice, or a second call must work once the allowed wait has elapsed, even if other people make arbitrary calls in between.
 
 - [Immediate and delayed proofs](../demo/Exit.lean#L82-L122) cover existing requests too. The owner can replace an old request and start a fresh timer.
-- [Vendor veto proof](../demo/Exit.lean#L125-L140) covers every finite sequence of calls without the vendor.
+- [Vendor approval proof](../demo/Exit.lean#L125-L140) covers every finite sequence of calls without the vendor.
 - Each verdict applies only to the exact runtime and waiting period named in its proof.
 
 ### What counts as a switch in this demo?

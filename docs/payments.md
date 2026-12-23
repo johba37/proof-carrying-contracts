@@ -27,10 +27,10 @@ Run `./demo/run payments` with [Elan](https://lean-lang.org/install/) or Lean 4.
 
 | Solidity implementation | Wallet decision |
 | --- | --- |
-| [PhoneFirst](../demo/src/Policies.sol) checks `phone && laptop` | **PASS** with its bundled certificate |
-| [LaptopFirst](../demo/src/LaptopFirst.sol) checks `laptop && phone` | **UNKNOWN** until the developer supplies a certificate |
-| The same LaptopFirst code with its certificate | **PASS** under the same wallet rule |
-| [Backdoor](../demo/src/Policies.sol) checks `(phone && laptop) \|\| admin` | **FAIL** because an admin can act alone |
+| [TwoKeyPolicy](../demo/src/Policies.sol) checks `phone && laptop` | **PASS** with its bundled certificate |
+| [ReorderedTwoKeyPolicy](../demo/src/ReorderedTwoKeyPolicy.sol) checks `laptop && phone` | **UNKNOWN** until the developer supplies a certificate |
+| The same ReorderedTwoKeyPolicy code with its certificate | **PASS** under the same wallet rule |
+| [TwoKeyOrAdminPolicy](../demo/src/Policies.sol) checks `(phone && laptop) \|\| admin` | **FAIL** because an admin can act alone |
 
 The first two implementations check the approvals in a different order. They compile to different bytecode and give the same answers. You can sign in either order.
 
@@ -46,23 +46,23 @@ This prints the expected answer for all eight combinations of phone, laptop and 
 
 ## The account developer supplies a certificate
 
-Suppose you wrote `LaptopFirst`. Build it with [Foundry](https://getfoundry.sh/) and generate the certificate with the same script.
+Suppose you wrote `ReorderedTwoKeyPolicy`. Build it with [Foundry](https://getfoundry.sh/) and generate the certificate with the same script.
 
 ```sh
-./demo/run build LaptopFirst > LaptopFirst.hex
-./demo/run prove require-both-keys LaptopFirst.hex LaptopFirst.pcc
+./demo/run build ReorderedTwoKeyPolicy > ReorderedTwoKeyPolicy.hex
+./demo/run prove require-both-keys ReorderedTwoKeyPolicy.hex ReorderedTwoKeyPolicy.pcc
 ```
 
-Share `LaptopFirst.pcc`. It contains the format identifier, runtime bytecode and eight answers. To try your own implementation, put the Solidity file in `demo/src/` and use its contract name in the build command.
+Share `ReorderedTwoKeyPolicy.pcc`. It contains the format identifier, runtime bytecode and eight answers. To try your own implementation, put the Solidity file in `demo/src/` and use its contract name in the build command.
 
 ## The wallet checks the certificate
 
 The wallet brings its own copy of the deployed code. The [Lean checker](../demo/Demo.lean#L131) matches the bytes, replays all eight calls and compares the results with the wallet's rule.
 
 ```sh
-./demo/run verify require-both-keys demo/runtime/LaptopFirst.hex LaptopFirst.pcc
+./demo/run verify require-both-keys demo/runtime/ReorderedTwoKeyPolicy.hex ReorderedTwoKeyPolicy.pcc
 ```
 
-Try the same command with `require-phone`. The wallet now expects the phone alone to suffice. LaptopFirst refuses that payment, so the checker shows the exact input where they disagree.
+Try the same command with `require-phone`. The wallet now expects the phone alone to suffice. ReorderedTwoKeyPolicy refuses that payment, so the checker shows the exact input where they disagree.
 
 [Lean proofs](../demo/Examples.lean) · [Foundry tests](../demo/test/Policies.t.sol) · [Separate proof about balance changes](../experiments/vault/README.md)

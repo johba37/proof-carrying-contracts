@@ -55,7 +55,7 @@ contract DelayedExit is Controller {
     }
 }
 
-contract VendorVeto is Controller {
+contract VendorApprovedExit is Controller {
     constructor(address first, address vendor) Controller(first) {
         require(vendor != msg.sender && vendor != address(0));
         assembly { sstore(4, vendor) }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: CC0-1.0
 pragma solidity 0.8.33;
 
-import {Simple, PhoneFirst, Backdoor} from "../src/Policies.sol";
-import {LaptopFirst} from "../src/LaptopFirst.sol";
+import {OneKeyPolicy, TwoKeyPolicy, TwoKeyOrAdminPolicy} from "../src/Policies.sol";
+import {ReorderedTwoKeyPolicy} from "../src/ReorderedTwoKeyPolicy.sol";
 
 interface Vm {
     function readFile(string calldata path) external view returns (string memory);
@@ -19,31 +19,31 @@ contract PoliciesTest {
     }
 
     function testExactRuntimeBytes() public {
-        checkRuntime(address(new Simple()), "Simple");
-        checkRuntime(address(new PhoneFirst()), "PhoneFirst");
-        checkRuntime(address(new LaptopFirst()), "LaptopFirst");
-        require(keccak256(type(LaptopFirst).runtimeCode) != keccak256(type(PhoneFirst).runtimeCode));
-        checkRuntime(address(new Backdoor()), "Backdoor");
+        checkRuntime(address(new OneKeyPolicy()), "OneKeyPolicy");
+        checkRuntime(address(new TwoKeyPolicy()), "TwoKeyPolicy");
+        checkRuntime(address(new ReorderedTwoKeyPolicy()), "ReorderedTwoKeyPolicy");
+        require(keccak256(type(ReorderedTwoKeyPolicy).runtimeCode) != keccak256(type(TwoKeyPolicy).runtimeCode));
+        checkRuntime(address(new TwoKeyOrAdminPolicy()), "TwoKeyOrAdminPolicy");
     }
 
     function testAdminAlone() public {
-        require(!new PhoneFirst().canWithdraw(false, false, true));
-        require(new Backdoor().canWithdraw(false, false, true));
+        require(!new TwoKeyPolicy().canWithdraw(false, false, true));
+        require(new TwoKeyOrAdminPolicy().canWithdraw(false, false, true));
     }
 
     function testAll32Decisions() public {
-        Simple simple = new Simple();
-        PhoneFirst phoneFirst = new PhoneFirst();
-        LaptopFirst laptopFirst = new LaptopFirst();
-        Backdoor backdoor = new Backdoor();
+        OneKeyPolicy oneKeyPolicy = new OneKeyPolicy();
+        TwoKeyPolicy twoKeyPolicy = new TwoKeyPolicy();
+        ReorderedTwoKeyPolicy reorderedTwoKeyPolicy = new ReorderedTwoKeyPolicy();
+        TwoKeyOrAdminPolicy twoKeyOrAdminPolicy = new TwoKeyOrAdminPolicy();
         for (uint256 i = 0; i < 8; ++i) {
             bool p = i & 1 != 0;
             bool s = i & 2 != 0;
             bool a = i & 4 != 0;
-            require(simple.canWithdraw(p, s, a) == p);
-            require(phoneFirst.canWithdraw(p, s, a) == (p && s));
-            require(laptopFirst.canWithdraw(p, s, a) == (p && s));
-            require(backdoor.canWithdraw(p, s, a) == ((p && s) || a));
+            require(oneKeyPolicy.canWithdraw(p, s, a) == p);
+            require(twoKeyPolicy.canWithdraw(p, s, a) == (p && s));
+            require(reorderedTwoKeyPolicy.canWithdraw(p, s, a) == (p && s));
+            require(twoKeyOrAdminPolicy.canWithdraw(p, s, a) == ((p && s) || a));
         }
     }
 }

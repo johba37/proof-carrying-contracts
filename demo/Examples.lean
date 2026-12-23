@@ -3,59 +3,59 @@ import Demo
 /- Independent kernel reductions for the Solidity fixtures. Run ./demo/run test. -/
 namespace Demo.Examples
 
-def simple := runtime% "runtime/Simple.hex"
-def phoneFirst := runtime% "runtime/PhoneFirst.hex"
-def backdoor := runtime% "runtime/Backdoor.hex"
+def oneKeyPolicy := runtime% "runtime/OneKeyPolicy.hex"
+def twoKeyPolicy := runtime% "runtime/TwoKeyPolicy.hex"
+def twoKeyOrAdminPolicy := runtime% "runtime/TwoKeyOrAdminPolicy.hex"
 
-def laptopFirst := runtime% "runtime/LaptopFirst.hex"
+def reorderedTwoKeyPolicy := runtime% "runtime/ReorderedTwoKeyPolicy.hex"
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 4000000
 
-theorem simpleMatches : Matches .requirePhone simple := by
+theorem oneKeyPolicyMatches : Matches .requirePhone oneKeyPolicy := by
   intro p s a
   cases p <;> cases s <;> cases a <;> decide +kernel
 
-theorem phoneFirstMatches : Matches .requireBothKeys phoneFirst := by
+theorem twoKeyPolicyMatches : Matches .requireBothKeys twoKeyPolicy := by
   intro p s a
   cases p <;> cases s <;> cases a <;> decide +kernel
 
 def withOverride : Decision := fun p s a => (p && s) || a
 
-theorem backdoorBehavior : Implements backdoor withOverride := by
+theorem twoKeyOrAdminPolicyBehavior : Implements twoKeyOrAdminPolicy withOverride := by
   intro p s a
   cases p <;> cases s <;> cases a <;> decide +kernel
 
-theorem adminAlone : run backdoor false false true = some true :=
-  backdoorBehavior false false true
+theorem adminAlone : run twoKeyOrAdminPolicy false false true = some true :=
+  twoKeyOrAdminPolicyBehavior false false true
 
-theorem backdoorFails : ¬ Matches .requireBothKeys backdoor := by
+theorem twoKeyOrAdminPolicyFails : ¬ Matches .requireBothKeys twoKeyOrAdminPolicy := by
   intro h
   have wrong := h false false true
   rw [adminAlone] at wrong
   contradiction
 
-theorem laptopFirstMatches : Matches .requireBothKeys laptopFirst := by
+theorem reorderedTwoKeyPolicyMatches : Matches .requireBothKeys reorderedTwoKeyPolicy := by
   intro p s a
   cases p <;> cases s <;> cases a <;> decide +kernel
 
-example : laptopFirst ≠ phoneFirst := by decide +kernel
+example : reorderedTwoKeyPolicy ≠ twoKeyPolicy := by decide +kernel
 
 -- Exercise the external path, including a forged table and a valid proof
 -- for a different implementation of the very same rule.
-def laptopFirstHex := include_str "runtime/LaptopFirst.hex"
-def laptopFirstEvidence := (encode laptopFirstHex laptopFirst).getD ""
-#guard (lookup laptopFirst).isNone
-#guard (lookup simple).isSome
-#guard (replay laptopFirst laptopFirstEvidence).isSome
-#guard (replay phoneFirst laptopFirstEvidence).isNone
-#guard (replay laptopFirst (laptopFirstEvidence.replace "00000011" "01000011")).isNone
-#guard (replay laptopFirst (laptopFirstEvidence.replace formatId "other")).isNone
-#guard (replay laptopFirst (laptopFirstEvidence ++ "extra")).isNone
-#guard ((replay laptopFirst laptopFirstEvidence).map fun cert => mismatch cert .requireBothKeys) == some none
-#guard ((replay laptopFirst laptopFirstEvidence).map fun cert => mismatch cert .requirePhone) ==
+def reorderedTwoKeyPolicyHex := include_str "runtime/ReorderedTwoKeyPolicy.hex"
+def reorderedTwoKeyPolicyEvidence := (encode reorderedTwoKeyPolicyHex reorderedTwoKeyPolicy).getD ""
+#guard (lookup reorderedTwoKeyPolicy).isNone
+#guard (lookup oneKeyPolicy).isSome
+#guard (replay reorderedTwoKeyPolicy reorderedTwoKeyPolicyEvidence).isSome
+#guard (replay twoKeyPolicy reorderedTwoKeyPolicyEvidence).isNone
+#guard (replay reorderedTwoKeyPolicy (reorderedTwoKeyPolicyEvidence.replace "00000011" "01000011")).isNone
+#guard (replay reorderedTwoKeyPolicy (reorderedTwoKeyPolicyEvidence.replace formatId "other")).isNone
+#guard (replay reorderedTwoKeyPolicy (reorderedTwoKeyPolicyEvidence ++ "extra")).isNone
+#guard ((replay reorderedTwoKeyPolicy reorderedTwoKeyPolicyEvidence).map fun cert => mismatch cert .requireBothKeys) == some none
+#guard ((replay reorderedTwoKeyPolicy reorderedTwoKeyPolicyEvidence).map fun cert => mismatch cert .requirePhone) ==
   some (some (true, false, false))
-#guard ((lookup backdoor).map fun cert => mismatch cert .requireBothKeys) ==
+#guard ((lookup twoKeyOrAdminPolicy).map fun cert => mismatch cert .requireBothKeys) ==
   some (some (false, false, true))
 
 -- Jump into a PUSH operand, truncated PUSH, unsupported opcode, infinite loop.
