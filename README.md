@@ -32,12 +32,68 @@ The wallet needs no allowlist and does not have to trust the developer. Anyone w
 - [Who can approve a payment?](docs/payments.md) Two contracts with different bytecode pass the same two-key rule. A third fails because an admin can act alone.
 - [Right to exit.](docs/exit.md) Can you switch implementations within 48 hours if your wallet vendor disappears?
 - [Who can empty a 30-byte vault?](experiments/vault/README.md) A separate proof about balances.
+- [Can I withdraw from an address that has no code yet?](https://github.com/winterlock-eth/ethotype/tree/main/experiments/evm-lift) One theorem takes a single-signer account from deployment to its first signed payment, with `ecrecover`, nonces and gas.
 
 The contracts are toys built for these examples. With Lean 4.36.0, `./demo/run payments` checks the payment rule. With [Foundry](https://getfoundry.sh/) as well, `./demo/run test` checks the payment and exit proofs and runs the Solidity tests.
 
-## The tool
+## Check the examples with the tool
 
-[Ethotype](https://github.com/winterlock-eth/ethotype) is the command-line tool for publishing proofs and checking deployed contracts. It started here and now has its own repository.
+[Ethotype](https://github.com/winterlock-eth/ethotype) is the command-line tool for publishing proofs and checking deployed contracts. It started here and now has its own repository. Each check below fetches a published proof for the exact bytes in a file and verifies it on your machine.
+
+If you write Solidity, read a rule as a Foundry invariant with two differences. It is proved for every input and state, not sampled. And it is checked against the deployed bytecode, so the checker needs neither the source nor the tests.
+
+| Contract | What the code does | `restore-both-keys`: every payment needs both keys | `right-to-exit`: the owner can switch the implementation within 48 hours |
+| --- | --- | --- | --- |
+| [PhoneFirst](demo/src/Policies.sol) | `return phone && laptop;` | **PASS** | |
+| [Backdoor](demo/src/Policies.sol) | `return (phone && laptop) \|\| admin;` | **FAIL**: the admin can pay alone | |
+| [ImmediateExit](demo/src/Exit.sol) | The owner switches in one call. | | **PASS** |
+| [DelayedExit](demo/src/Exit.sol) | The owner requests a switch, waits 48 hours and confirms. | | UNKNOWN: no proof published |
+| [VendorVeto](demo/src/Exit.sol) | The vendor must approve the owner's choice first. | | **FAIL**: if the vendor stays silent, the owner is stuck |
+
+PhoneFirst and Backdoor implement the same Solidity interface, and a test that approves with both keys passes on both. The rule tells them apart.
+
+An empty cell is UNKNOWN too, because nobody has published a proof for that pair. DelayedExit does meet the 48-hour rule, and `./demo/run test` proves it locally. The tool answers UNKNOWN until someone publishes that proof.
+
+You need [Node.js](https://nodejs.org/) 18 or later. Run the commands from a clone of this repository.
+
+```sh
+npm install -g ethotype
+ethotype setup                     # once: downloads Lean, about 600 MB
+
+ethotype list winterlock.app                   # the published rules
+ethotype show winterlock.app/right-to-exit     # read a rule before you rely on it
+
+ethotype check winterlock.app/restore-both-keys --runtime demo/runtime/PhoneFirst.hex     # PASS
+ethotype check winterlock.app/restore-both-keys --runtime demo/runtime/Backdoor.hex       # FAIL
+
+ethotype check winterlock.app/right-to-exit --runtime demo/runtime/ImmediateExit.hex      # PASS
+ethotype check winterlock.app/right-to-exit --runtime demo/runtime/DelayedExit.hex        # UNKNOWN
+ethotype check winterlock.app/right-to-exit --runtime demo/runtime/VendorVeto.hex         # FAIL
+```
+
+### Check a deployed contract
+
+A third rule, `winterlock.app/safe-implementation`, checks a deployed Safe 1.4.1 proxy on Ethereum mainnet against the implementation address your wallet expects. It covers where the proxy points and says nothing about owners or modules.
+
+```sh
+export ETH_RPC_URL=https://YOUR_MAINNET_RPC
+ethotype check winterlock.app/safe-implementation 0xYOUR_SAFE \
+  --input implementation=0x41675C099F32341bf84BFc5382aF534df5C7461a
+```
+
+### Write a rule of your own
+
+```sh
+mkdir my-rule && cd my-rule
+ethotype init                      # writes ethotype.toml and SizeLimit.lean
+ethotype build
+echo 0x00 > runtime.hex
+ethotype prove size-limit runtime.hex --init Proof.lean
+ethotype prove size-limit runtime.hex --lean Proof.lean
+ethotype check size-limit --runtime runtime.hex --proof runtime.pcc     # PASS
+```
+
+The starter rule limits the size of the bytecode. The tool's own documentation explains how to prove a real contract and how to publish a rule and its proofs under your domain.
 
 ## License
 
