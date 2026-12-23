@@ -61,7 +61,7 @@ ethotype prove size-limit ../demo/runtime/TwoKeyPolicy.hex    # writes a starter
 ethotype check size-limit ../demo/runtime/TwoKeyPolicy.hex    # PASS
 ```
 
-The tool is [Ethotype](https://github.com/winterlock-eth/ethotype). Its documentation covers proving a real contract and publishing rules and proofs under your own name. A larger proof takes [one account from deployment to its first signed payment](https://github.com/winterlock-eth/ethotype/tree/main/experiments/evm-lift), with `ecrecover`, nonces and gas.
+The tool is [Ethotype](https://github.com/winterlock-eth/ethotype). Its documentation covers proving a real contract and publishing rules and proofs under your own name. A larger proof answers [Can I withdraw from an address that has no code yet?](https://github.com/winterlock-eth/ethotype/tree/main/experiments/evm-lift) for an account at a predicted `CREATE2` address, from the factory call to the first signed payment.
 
 ![Three layers of the proposed workflow. Wallet vendors choose a security property, developers prove it for their bytecode, and wallets check the certificate using the Lean EVM model, deployed code and policy settings.](docs/proof-carrying-contracts.png)
 
