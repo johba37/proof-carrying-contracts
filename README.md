@@ -10,20 +10,13 @@ The wallet needs no allowlist and does not have to trust the developer.
 
 ## Check two contracts
 
-You need [Node.js](https://nodejs.org/) 18 or later and [Foundry](https://getfoundry.sh/). Run the commands from a clone of this repository.
-
 ```sh
 npm install -g ethotype
-ethotype setup                                             # once: downloads Lean
-
-export ETH_RPC_URL=https://ethereum-rpc.publicnode.com     # or your own mainnet node
-export ETHOTYPE_INDEXES=bafyreid2ca3d4tnlie6iptq5zyxlc2p4ruohvo3hehjkdqwz34odnr4mqq,bafybeifo44wje3g36midckboudqoqcqr344pfo7xgxolvollwty7fwhukq
+git clone https://github.com/johba37/proof-carrying-contracts && cd proof-carrying-contracts
 
 ethotype list johba37.eth                                  # the published rules
 ethotype show johba37.eth/exclusive-spending-permission    # read a rule before you rely on it
 ```
-
-The second `export` says where the proofs are listed.
 
 [Two contracts](demo/src/Policies.sol) have the same Solidity interface, and a test that approves with both keys passes on both. Two rules tell them apart:
 
@@ -38,10 +31,10 @@ The second `export` says where the proofs are listed.
 Each cell is one command. It fetches the rule and a proof for the exact bytes in the file from IPFS and checks the proof on your machine.
 
 ```sh
-ethotype check johba37.eth/full-spending-permission      --runtime demo/runtime/TwoKeyPolicy.hex          # PASS
-ethotype check johba37.eth/exclusive-spending-permission --runtime demo/runtime/TwoKeyPolicy.hex          # PASS
-ethotype check johba37.eth/full-spending-permission      --runtime demo/runtime/TwoKeyOrAdminPolicy.hex   # PASS
-ethotype check johba37.eth/exclusive-spending-permission --runtime demo/runtime/TwoKeyOrAdminPolicy.hex   # FAIL
+ethotype check johba37.eth/full-spending-permission      demo/runtime/TwoKeyPolicy.hex          # PASS
+ethotype check johba37.eth/exclusive-spending-permission demo/runtime/TwoKeyPolicy.hex          # PASS
+ethotype check johba37.eth/full-spending-permission      demo/runtime/TwoKeyOrAdminPolicy.hex   # PASS
+ethotype check johba37.eth/exclusive-spending-permission demo/runtime/TwoKeyOrAdminPolicy.hex   # FAIL: the admin can pay alone
 ```
 
 A rule reads like a Foundry invariant, but it is proved for every input and checked against the deployed bytecode, without the source.
@@ -49,13 +42,13 @@ A rule reads like a Foundry invariant, but it is proved for every input and chec
 ## More rules
 
 ```sh
-# Can the owner switch the implementation within 48 hours, even if the vendor disappears?
-ethotype check johba37.eth/right-to-exit --runtime demo/runtime/ImmediateExit.hex         # PASS
-ethotype check johba37.eth/right-to-exit --runtime demo/runtime/VendorApprovedExit.hex    # FAIL: the vendor must approve first
-ethotype check johba37.eth/right-to-exit --runtime demo/runtime/DelayedExit.hex           # UNKNOWN: nobody has published a proof
+# Can the owner alone switch the implementation within 48 hours, even if the vendor disappears?
+ethotype check johba37.eth/sole-exit-permission-48h demo/runtime/ImmediateExit.hex         # PASS
+ethotype check johba37.eth/sole-exit-permission-48h demo/runtime/VendorApprovedExit.hex    # FAIL: the vendor must approve first
+ethotype check johba37.eth/sole-exit-permission-48h demo/runtime/DelayedExit.hex           # UNKNOWN: nobody has published a proof
 
 # Does a deployed Safe 1.4.1 proxy on mainnet point to the implementation you expect?
-ethotype check johba37.eth/safe-implementation 0xYOUR_SAFE \
+ethotype check johba37.eth/expected-safe-implementation 0xYOUR_SAFE \
   --input implementation=0x41675C099F32341bf84BFc5382aF534df5C7461a
 ```
 
@@ -63,12 +56,9 @@ ethotype check johba37.eth/safe-implementation 0xYOUR_SAFE \
 
 ```sh
 mkdir my-rule && cd my-rule
-ethotype init                      # writes ethotype.toml and SizeLimit.lean
-ethotype build
-echo 0x00 > runtime.hex
-ethotype prove size-limit runtime.hex --init Proof.lean
-ethotype prove size-limit runtime.hex --lean Proof.lean
-ethotype check size-limit --runtime runtime.hex --proof runtime.pcc     # PASS
+ethotype init                                                 # a starter rule: the bytecode is smaller than 512 bytes
+ethotype prove size-limit ../demo/runtime/TwoKeyPolicy.hex    # writes a starter proof and checks it
+ethotype check size-limit ../demo/runtime/TwoKeyPolicy.hex    # PASS
 ```
 
 The tool is [Ethotype](https://github.com/winterlock-eth/ethotype). Its documentation covers proving a real contract and publishing rules and proofs under your own name. A larger proof takes [one account from deployment to its first signed payment](https://github.com/winterlock-eth/ethotype/tree/main/experiments/evm-lift), with `ecrecover`, nonces and gas.
