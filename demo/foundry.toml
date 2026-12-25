@@ -6,4 +6,3 @@ optimizer_runs = 200
 via_ir = true
 cbor_metadata = false
 bytecode_hash = "none"
-fs_permissions = [{ access = "read", path = "./runtime" }]
