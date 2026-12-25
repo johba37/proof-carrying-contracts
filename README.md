@@ -16,34 +16,52 @@ git clone https://github.com/johba37/proof-carrying-contracts && cd proof-carryi
 [Two contracts](demo/src/Policies.sol) have the same Solidity interface, and a test that approves with both keys passes on both. A rule tells them apart:
 
 ```sh
-# TwoKeyPolicy:         return phone && laptop;
-ethotype check johba37.eth/exclusive-spending-permission demo/runtime/TwoKeyPolicy.hex          # PASS
+# TwoKeyPolicy: return phone && laptop;
+ethotype check johba37.eth/exclusive-spending-permission demo/runtime/TwoKeyPolicy.hex
+# PASS
 
-# TwoKeyOrAdminPolicy:  return (phone && laptop) || admin;
-ethotype check johba37.eth/exclusive-spending-permission demo/runtime/TwoKeyOrAdminPolicy.hex   # FAIL: the admin can pay alone
+# TwoKeyOrAdminPolicy: return (phone && laptop) || admin;
+ethotype check johba37.eth/exclusive-spending-permission demo/runtime/TwoKeyOrAdminPolicy.hex
+# FAIL: the admin can pay alone
 ```
 
 Each command fetches the rule and a proof for these exact bytes from IPFS and checks the proof on your machine. A rule reads like a Foundry invariant, but it is proved for every input and checked against the deployed bytecode, without the source.
 
 ## More rules
 
-```sh
-ethotype list johba37.eth                                  # the published rules
-ethotype show johba37.eth/exclusive-spending-permission    # read a rule before you rely on it
+List the published rules, and read one before you rely on it:
 
-# Can the owner alone switch the implementation within 48 hours, even if the vendor disappears?
-ethotype check johba37.eth/sole-exit-permission-48h demo/runtime/ImmediateExit.hex         # PASS
-ethotype check johba37.eth/sole-exit-permission-48h demo/runtime/VendorApprovedExit.hex    # FAIL: the vendor must approve first
-ethotype check johba37.eth/sole-exit-permission-48h demo/runtime/DelayedExit.hex           # UNKNOWN: nobody has published a proof
+```sh
+ethotype list johba37.eth
+ethotype show johba37.eth/exclusive-spending-permission
+```
+
+Can the owner alone switch the implementation within 48 hours, even if the vendor disappears?
+
+```sh
+ethotype check johba37.eth/sole-exit-permission-48h demo/runtime/ImmediateExit.hex
+# PASS
+
+ethotype check johba37.eth/sole-exit-permission-48h demo/runtime/VendorApprovedExit.hex
+# FAIL: the vendor must approve first
+
+ethotype check johba37.eth/sole-exit-permission-48h demo/runtime/DelayedExit.hex
+# UNKNOWN: nobody has published a proof
 ```
 
 ## Write your own rule
 
 ```sh
 mkdir my-rule && cd my-rule
-ethotype init                                                 # a starter rule: the bytecode is smaller than 512 bytes
-ethotype prove size-limit ../demo/runtime/TwoKeyPolicy.hex    # writes a starter proof and checks it
-ethotype check size-limit ../demo/runtime/TwoKeyPolicy.hex    # PASS
+
+ethotype init
+# a starter rule: the bytecode is smaller than 512 bytes
+
+ethotype prove size-limit ../demo/runtime/TwoKeyPolicy.hex
+# writes a starter proof and checks it
+
+ethotype check size-limit ../demo/runtime/TwoKeyPolicy.hex
+# PASS
 ```
 
 - The tool is [Ethotype](https://github.com/winterlock-eth/ethotype). Its documentation covers proving a real contract and publishing rules and proofs under your own name.
