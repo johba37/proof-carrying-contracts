@@ -1,1 +1,0 @@
-{"challenge_module":"Challenge","solution_module":"Certificate","theorem_names":["Sweep.wallet","Sweep.check_iff","Sweep.noBypass"],"permitted_axioms":["propext","Classical.choice","Quot.sound"]}

@@ -65,4 +65,4 @@ The wallet brings its own copy of the deployed code. The [Lean checker](../demo/
 
 Try the same command with `require-phone`. The wallet now expects the phone alone to suffice. ReorderedTwoKeyPolicy refuses that payment, so the checker shows the exact input where they disagree.
 
-[Lean proofs](../demo/Examples.lean) · [Foundry tests](../demo/test/Policies.t.sol) · [Separate proof about balance changes](../experiments/vault/README.md)
+[Lean proofs](../demo/Examples.lean) · [Foundry tests](../demo/test/Policies.t.sol) · [Separate proof about balance changes](https://github.com/johba37/proof-carrying-contracts/blob/35af92bce5e5a226d4bce829ecc0ef620926923a/experiments/vault/README.md)
