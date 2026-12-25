@@ -64,7 +64,7 @@ ethotype check size-limit ../demo/runtime/TwoKeyPolicy.hex
 # PASS
 ```
 
-- The tool is [Ethotype](https://github.com/winterlock-eth/ethotype), on npm as [`ethotype`](https://www.npmjs.com/package/ethotype). Its documentation covers proving a real contract and publishing rules and proofs under your own name.
+- The tool is [Ethotype](https://www.npmjs.com/package/ethotype). Its documentation covers proving a real contract and publishing rules and proofs under your own name or organization.
 - A larger proof: [Can I withdraw from an address that has no code yet?](https://github.com/winterlock-eth/ethotype/tree/main/experiments/evm-lift)
 
 ![Three steps. The wallet chooses a rule. The developer proves it for the exact runtime bytecode. The wallet checks the proof against the deployed bytecode, on its own machine.](docs/proof-carrying-contracts.svg)
