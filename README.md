@@ -17,11 +17,11 @@ git clone https://github.com/johba37/proof-carrying-contracts && cd proof-carryi
 
 ```sh
 # TwoKeyPolicy: return phone && laptop;
-ethotype check johba37.eth/exclusive-spending-permission demo/runtime/TwoKeyPolicy.hex
+ethotype check wallet.winterlock.app/sole-spending-permission demo/runtime/TwoKeyPolicy.hex
 # PASS
 
 # TwoKeyOrAdminPolicy: return (phone && laptop) || admin;
-ethotype check johba37.eth/exclusive-spending-permission demo/runtime/TwoKeyOrAdminPolicy.hex
+ethotype check wallet.winterlock.app/sole-spending-permission demo/runtime/TwoKeyOrAdminPolicy.hex
 # FAIL: the admin can pay alone
 ```
 
@@ -32,20 +32,30 @@ Each command fetches the rule and a proof for these exact bytes from IPFS and ch
 List the published rules, and read one before you rely on it:
 
 ```sh
-ethotype list johba37.eth
-ethotype show johba37.eth/exclusive-spending-permission
+ethotype list wallet.winterlock.app
+ethotype list lending.winterlock.app
+ethotype list dex.winterlock.app
+
+ethotype show wallet.winterlock.app/sole-spending-permission
+```
+
+Does a DAI transfer move exactly the amount you ask for? This checks the live contract:
+
+```sh
+ethotype check lending.winterlock.app/exact-transfer 0x6B175474E89094C44Da98b954EedeAC495271d0F
+# PASS
 ```
 
 Can the owner alone switch the implementation within 48 hours, even if the vendor disappears?
 
 ```sh
-ethotype check johba37.eth/sole-exit-permission-48h demo/runtime/ImmediateExit.hex
+ethotype check wallet.winterlock.app/sole-exit-permission-48h demo/runtime/ImmediateExit.hex
 # PASS
 
-ethotype check johba37.eth/sole-exit-permission-48h demo/runtime/VendorApprovedExit.hex
+ethotype check wallet.winterlock.app/sole-exit-permission-48h demo/runtime/VendorApprovedExit.hex
 # FAIL: the vendor must approve first
 
-ethotype check johba37.eth/sole-exit-permission-48h demo/runtime/DelayedExit.hex
+ethotype check wallet.winterlock.app/sole-exit-permission-48h demo/runtime/DelayedExit.hex
 # UNKNOWN: nobody has published a proof
 ```
 
